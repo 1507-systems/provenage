@@ -33,6 +33,13 @@ async function open(page, hash = '', doc = fixture) {
   await expect(page.locator('#picker')).toBeVisible();
 }
 
+/** Like open(), then unticks "Hide test data" (ticked by default) so test places are listed too. */
+async function openAll(page, hash = '', doc = fixture) {
+  await open(page, hash, doc);
+  const box = page.getByRole('checkbox', { name: 'Hide test data' });
+  if (await box.isVisible()) await box.uncheck();
+}
+
 const axe = (page) => new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
 const expectNoOverflow = async (page) => {
   const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
@@ -57,7 +64,7 @@ test('loaded state: lists places, bodies and counts; zero axe violations', async
 });
 
 test('selected state: canonical address, buttons, fragment; zero axe violations', async ({ page }) => {
-  await open(page);
+  await openAll(page);
   // Tick in non-canonical order on purpose.
   await page.getByLabel(/^Board of Commissioners/).check();
   await page.getByLabel('Planning Commission (2 meetings)').check();
@@ -215,7 +222,7 @@ test('fragment over 1,536 bytes ticks only up to the limit, lists the rest, issu
 });
 
 test('filter is case- and diacritic-insensitive and announces a count', async ({ page }) => {
-  await open(page);
+  await openAll(page);
   await page.getByLabel('Filter places and boards').fill('CAFE');
   await expect(page.getByText('Café Ville Municipal Government', { exact: false }).first()).toBeVisible();
   await expect(page.getByText('Alpha Town (2 boards)')).toBeHidden();
@@ -231,7 +238,7 @@ test('filter is case- and diacritic-insensitive and announces a count', async ({
 test('hostile index strings render as text and run nothing', async ({ page }) => {
   const dialogs = [];
   page.on('dialog', (d) => dialogs.push(d.message()));
-  await open(page);
+  await openAll(page);
   await expect(page.getByLabel(/Parks, Rec; Board \\ <script>alert\(1\)<\/script>/)).toBeVisible();
   expect(await page.locator('main script, main img, main iframe').count()).toBe(0);
   expect(dialogs).toEqual([]);
@@ -352,7 +359,7 @@ test('dark mode and reduced motion: zero axe violations', async ({ page }) => {
 for (const w of [320, 360]) {
   test(`width ${w}px: no sideways scrolling in loaded, selected and error states`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 640 });
-    await open(page);
+    await openAll(page);
     await expectNoOverflow(page);
     await page.getByLabel(/Parks, Rec/).check();
     await page.getByLabel(/All meetings in Café Ville/).check();
@@ -492,7 +499,7 @@ function fourteenPlaces() {
 
 test('14 places, about 80 bodies: groups are labelled apart and filtering is usable', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  await open(page, '', fourteenPlaces());
+  await openAll(page, '', fourteenPlaces());
   await expect(page.locator('details.group')).toHaveCount(14);
   const names = await page.locator('details.group > summary').allTextContents();
   expect(new Set(names).size).toBe(14);
@@ -516,29 +523,31 @@ test('14 places, about 80 bodies: groups are labelled apart and filtering is usa
 // fixture: alpha-town and cafe-ville are live, beta-county is dev (Test data).
 const betaBoxes = (page) => page.locator('details.group', { hasText: 'Beta County' });
 
-test('hide test data [both engines]: default unchecked, hiding, not stored, count and filter', async ({ page }) => {
+test('hide test data [both engines]: default ticked, unticking shows all, not stored, reload returns to ticked', async ({ page }) => {
   await open(page);
   const box = page.getByRole('checkbox', { name: 'Hide test data' });
   await expect(box).toBeVisible();
-  await expect(box).not.toBeChecked();
-  await expect(page.locator('details.group')).toHaveCount(3);
-  await expect(betaBoxes(page)).toBeVisible();
-  await box.check();
-  await expect(betaBoxes(page)).toBeHidden();
+  await expect(box).toBeChecked();
   await expect(page.locator('details.group:visible')).toHaveCount(2);
-  await expect(page.locator('#count')).toContainText(/^Showing \d+ of \d+ calendars\.$/);
+  await expect(betaBoxes(page)).toBeHidden();
+  await expect(page.locator('#count')).toHaveText(/^Showing \d+ of \d+ calendars\.$/);
   await page.fill('#filter', 'beta');
   await expect(page.locator('#count')).toHaveText(/^Showing 0 of \d+ calendars\.$/);
   await page.fill('#filter', '');
+  await box.uncheck();
+  await expect(page.locator('details.group:visible')).toHaveCount(3);
+  await expect(betaBoxes(page)).toBeVisible();
+  await expect(page.locator('#count')).toHaveText('');
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /hide/i.test(k)))).toEqual([]);
   await page.reload();
   await expect(page.locator('#picker')).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: 'Hide test data' })).not.toBeChecked();
-  await expect(betaBoxes(page)).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Hide test data' })).toBeChecked();
+  await expect(betaBoxes(page)).toBeHidden();
 });
 
 test('hide test data [both engines]: hidden selection stays, line appears, Show unticks', async ({ page }) => {
   await open(page);
+  await page.getByRole('checkbox', { name: 'Hide test data' }).uncheck();
   await page.getByLabel(/All meetings in Beta County/).check();
   const address = await page.locator('#address').inputValue();
   expect(address).not.toBe('');
@@ -554,27 +563,32 @@ test('hide test data [both engines]: hidden selection stays, line appears, Show 
   await expect(page.locator('#address')).toHaveValue(address);
 });
 
-test('hide test data: an address with test places still restores them when the box is ticked', async ({ page }) => {
+test('hide test data: an address with test places restores them, box stays ticked, line shown', async ({ page }) => {
   await open(page);
+  await page.getByRole('checkbox', { name: 'Hide test data' }).uncheck();
   await page.getByLabel(/All meetings in Beta County/).check();
   const hash = await page.evaluate(() => location.hash);
   const address = await page.locator('#address').inputValue();
   expect(hash).not.toBe('');
-  await page.getByRole('checkbox', { name: 'Hide test data' }).check();
-  await page.evaluate(() => { location.hash = ''; });
-  await expect(page.locator('#hidden-sel')).toBeHidden();
-  await page.evaluate((h) => { location.hash = h; }, hash);
+  // Fresh page from the address: box ticked by default, selection restored, line under the heading shown.
+  await open(page, hash);
+  await page.reload();
+  await expect(page.locator('#picker')).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Hide test data' })).toBeChecked();
-  await expect(page.locator('#hidden-sel')).toContainText('hidden test place');
+  await expect(betaBoxes(page)).toBeHidden();
+  await expect(page.locator('#hidden-sel-text')).toHaveText('1 selected calendar is in a hidden test place.');
   await expect(page.locator('#address')).toHaveValue(address);
   await page.getByRole('button', { name: 'Show test places' }).click();
   await expect(page.getByLabel(/All meetings in Beta County/)).toBeChecked();
-  // Fresh page from the address, box unticked by default, then ticked.
-  await open(page, hash);
-  await expect(page.getByRole('checkbox', { name: 'Hide test data' })).not.toBeChecked();
-  await page.getByRole('checkbox', { name: 'Hide test data' }).check();
-  await expect(page.locator('#hidden-sel-text')).toHaveText('1 selected calendar is in a hidden test place.');
   await expect(page.locator('#address')).toHaveValue(address);
+});
+
+test('hide test data: an index with only test places starts unticked and shows everything', async ({ page }) => {
+  const doc = structuredClone(fixture);
+  for (const j of Object.values(doc.jurisdictions)) j.status = 'dev';
+  await open(page, '', doc);
+  await expect(page.getByRole('checkbox', { name: 'Hide test data' })).not.toBeChecked();
+  await expect(page.locator('details.group:visible')).toHaveCount(3);
 });
 
 test('hide test data: no checkbox when the index has no test places', async ({ page }) => {
@@ -598,6 +612,8 @@ test('hide test data [both engines]: one line with the heading at 390x844, no ov
   expect(l.height).toBeLessThan(60);
   await expectNoOverflow(page);
   await page.getByRole('checkbox', { name: 'Hide test data' }).focus();
+  await page.keyboard.press('Space');
+  await expect(betaBoxes(page)).toBeVisible();
   await page.keyboard.press('Space');
   await expect(betaBoxes(page)).toBeHidden();
   expect((await axe(page)).violations).toEqual([]);

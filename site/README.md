@@ -41,9 +41,8 @@ links built only from validated slugs, no third-party code.
   the card simply shows again next time. The Privacy card's "Forget my choices on this device" clears both keys.
 
 * Hide test data: a native checkbox on the same line as the "1. Choose meetings" heading (right-aligned, kept on that
-  line down to 320 px). It is shown only when the index has places whose status is not `live`. Unticked (the default)
-  everything is listed; ticked, every non-live place is removed (`hidden`, so also from the accessibility tree) from the
-  list, the filter results and the "Showing N of M calendars" count. The choice is not stored: it lasts only for the page visit and the box is unticked again after a reload.
+  line down to 320 px). It is shown only when the index has places whose status is not `live`. Ticked (the default on every load, so a first-time visitor sees only real places), every non-live place is removed (`hidden`, so also from the accessibility tree) from the
+  list, the filter results and the "Showing N of M calendars" count. The choice is not stored: it lasts only for the page visit and the box is ticked again after a reload. If the index has no live place at all, the box starts unticked so the page is never empty. Unticking lists everything.
   Hiding never changes the selection: meetings already selected in a hidden place stay selected and in the address, and
   a line under the heading says how many, with a Show button that unticks the box. A `#v1=` address that preselects test
   places still restores them.

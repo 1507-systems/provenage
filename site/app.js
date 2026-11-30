@@ -25,8 +25,8 @@ const MAX_STORED_CHARS = 4096;
 let forgotten = false;
 /** True while the saved selection must survive: a fragment or saved text was well-formed but nothing in it could be used. Cleared by the next real change. */
 let holdSaved = false;
-/** True when the Hide test data box is ticked (only takes effect while the index has test places). */
-let hideTest = false;
+/** True when the Hide test data box is ticked: the default on every load (never stored), except when the index has no live place. Only takes effect while the index has test places. */
+let hideTest = true;
 const hideActive = () => hideTest && hasTestPlaces();
 const hasTestPlaces = () => !!model && [...model.jurisdictions.values()].some((j) => j.dev);
 
@@ -732,6 +732,8 @@ async function load() {
   model = built.model;
   showState('ready');
   $('hidetest-row').hidden = !hasTestPlaces();
+  // Ticked by default; an index with only test places starts unticked so the page is not empty.
+  hideTest = [...model.jurisdictions.values()].some((j) => !j.dev);
   $('hidetest').checked = hideTest;
   renderGroups();
   restoreFromFragment();
