@@ -25,6 +25,10 @@ const MAX_STORED_CHARS = 4096;
 let forgotten = false;
 /** True while the saved selection must survive: a fragment or saved text was well-formed but nothing in it could be used. Cleared by the next real change. */
 let holdSaved = false;
+/** True when the Hide test data box is ticked: the default on every load (never stored), except when the index has no live place. Only takes effect while the index has test places. */
+let hideTest = true;
+const hideActive = () => hideTest && hasTestPlaces();
+const hasTestPlaces = () => !!model && [...model.jurisdictions.values()].some((j) => j.dev);
 
 function storeGet(key) {
   try {
@@ -276,6 +280,10 @@ function applyFilter() {
   let totalCals = 0;
   for (const [slug, g] of groupEls) {
     const j = model.jurisdictions.get(slug);
+    if (j.dev && hideActive()) {
+      g.det.hidden = true; // removed from the accessibility tree too; the selection is left alone
+      continue;
+    }
     totalCals += j.bodies.size + (j.all ? 1 : 0);
     const placeMatch = q === '' || g.jText.includes(q);
     let any = placeMatch;
@@ -292,7 +300,25 @@ function applyFilter() {
     if (q !== '' && any) g.det.setAttribute('open', '');
     shownCals += any ? shown : 0;
   }
-  $('count').textContent = q === '' ? '' : `Showing ${shownCals} of ${totalCals} calendars.`;
+  $('count').textContent = q === '' && !hideActive() ? '' : `Showing ${shownCals} of ${totalCals} calendars.`;
+}
+
+/** The Hide test data box: shown only when the index has test places. Hiding never changes the selection. */
+function setHideTest(on) {
+  hideTest = on;
+  $('hidetest').checked = on;
+  applyFilter();
+  updateHiddenNote();
+}
+
+function updateHiddenNote() {
+  let n = 0;
+  if (hideActive()) {
+    for (const [slug, v] of sel) if (model.jurisdictions.get(slug)?.dev) n += v.all ? 1 : v.bodies.size;
+  }
+  $('hidden-sel').hidden = n === 0;
+  $('hidden-sel-text').textContent =
+    n === 0 ? '' : n === 1 ? '1 selected calendar is in a hidden test place.' : `${n} selected calendars are in hidden test places.`;
 }
 
 // ---------- sync UI with the selection ----------
@@ -336,6 +362,7 @@ function sync() {
       ? 'This address is at its length limit. Make a second one for more.'
       : '';
 
+  updateHiddenNote();
   renderResult(refs, over);
   mirrorToFragment();
   persistSelection();
@@ -704,6 +731,10 @@ async function load() {
   }
   model = built.model;
   showState('ready');
+  $('hidetest-row').hidden = !hasTestPlaces();
+  // Ticked by default; an index with only test places starts unticked so the page is not empty.
+  hideTest = [...model.jurisdictions.values()].some((j) => !j.dev);
+  $('hidetest').checked = hideTest;
   renderGroups();
   restoreFromFragment();
   sync();
@@ -711,6 +742,11 @@ async function load() {
 
 $('retry').addEventListener('click', load);
 $('reload').addEventListener('click', () => location.reload());
+$('hidetest').addEventListener('change', () => model && setHideTest($('hidetest').checked));
+$('hidden-sel-show').addEventListener('click', () => {
+  setHideTest(false);
+  $('hidetest').focus();
+});
 $('filter').addEventListener('input', () => model && applyFilter());
 $('paste-go').addEventListener('click', () => model && pasteAddress());
 window.addEventListener('hashchange', () => {
