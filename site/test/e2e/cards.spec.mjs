@@ -2,6 +2,30 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
+
+// Minimal PNG decoder (8-bit RGB/RGBA, non-interlaced) so a pixel can be read without a new dependency.
+function decodePng(buf) {
+  let off = 8, w = 0, h = 0, ct = 0; const idat = [];
+  while (off < buf.length) {
+    const len = buf.readUInt32BE(off), type = buf.toString('ascii', off + 4, off + 8), d = buf.subarray(off + 8, off + 8 + len);
+    if (type === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); ct = d[9]; }
+    if (type === 'IDAT') idat.push(d);
+    off += 12 + len;
+  }
+  const bpp = ct === 6 ? 4 : 3, raw = inflateSync(Buffer.concat(idat)), stride = w * bpp, out = Buffer.alloc(h * stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const v = raw[y * (stride + 1) + 1 + x], a = x >= bpp ? out[y * stride + x - bpp] : 0, b = y ? out[(y - 1) * stride + x] : 0, c = x >= bpp && y ? out[(y - 1) * stride + x - bpp] : 0;
+      const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+      out[y * stride + x] = (v + (f === 0 ? 0 : f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255;
+    }
+  }
+  const px = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.push([out[y * stride + x * bpp], out[y * stride + x * bpp + 1], out[y * stride + x * bpp + 2]]);
+  return px;
+}
 
 const fixture = JSON.parse(readFileSync(new URL('../fixtures/index.json', import.meta.url), 'utf8'));
 const API = 'https://api.1507.systems/provenage';
@@ -36,7 +60,9 @@ test.describe('first visit', () => {
     await expect(card(page)).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Before you start' })).toBeVisible();
     await expect(card(page)).toContainText('not affiliated with any government');
-    await expect(card(page)).toContainText('no accounts, no tracking and no analytics');
+    await expect(card(page)).toContainText('No accounts, no tracking and no cookies');
+    await expect(card(page)).toContainText('Two items are kept in this browser only');
+    expect(await card(page).innerText()).not.toContain('GitHub Pages');
     await expect(page.locator('#card-ack')).toBeVisible();
     await expect(page.locator('#card-close')).toBeHidden();
     await expect(page.locator('#forget')).toBeHidden();
@@ -77,6 +103,118 @@ test.describe('first visit', () => {
     await page.route(INDEX_URL, (r) => r.abort());
     await page.goto('/index.html');
     await expect(card(page)).toBeVisible();
+  });
+});
+
+// [both engines] in a title makes the WebKit project run the test too (see playwright.config.mjs).
+const ackHit = (page) =>
+  page.evaluate(() => {
+    const b = document.getElementById('card-ack').getBoundingClientRect();
+    const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return {
+      inView: b.top >= 0 && b.left >= 0 && b.bottom <= window.innerHeight && b.right <= window.innerWidth && b.width > 0,
+      top: !!hit && (hit.id === 'card-ack' || hit.closest('#card-ack') !== null),
+    };
+  });
+
+test.describe('first-visit card is usable at once', () => {
+  for (const [w, h] of [[320, 568], [375, 667], [390, 844], [430, 932], [160, 284], [215, 466]]) {
+    test(`[both engines] ${w}x${h}: Acknowledge is in the viewport and topmost right after load`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await go(page);
+      expect(await ackHit(page)).toEqual({ inView: true, top: true });
+      const box = await card(page).boundingBox();
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(h);
+      const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+      expect(o.sw).toBeLessThanOrEqual(o.cw);
+    });
+  }
+
+  // The scroll cue is a non-text graphic (WCAG 1.4.11): prove it is actually visible in pixels, in both themes.
+  for (const scheme of ['light', 'dark']) {
+    test(`[both engines] the scroll cue is visible at the body's bottom edge and gone at the end (${scheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width: 320, height: 568 });
+      await go(page);
+      const geo = await page.evaluate(() => {
+        const b = document.getElementById('card-body');
+        b.scrollTop = 0;
+        const r = b.getBoundingClientRect();
+        const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+        return { x: r.left + 3, bottom: r.bottom, bg, more: b.scrollHeight > b.clientHeight };
+      });
+      expect(geo.more).toBe(true);
+      const hex = geo.bg.replace('#', '');
+      const bg = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      const lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+      const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+      const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+      const strip = async () => {
+        const png = await page.screenshot({ clip: { x: Math.floor(geo.x), y: Math.floor(geo.bottom) - 3, width: 1, height: 3 } });
+        return decodePng(png);
+      };
+      const cue = await strip();
+      expect(Math.max(...cue.map((p) => contrast(p, bg)))).toBeGreaterThanOrEqual(3);
+      await page.evaluate(() => { const b = document.getElementById('card-body'); b.scrollTop = b.scrollHeight; });
+      const end = await strip();
+      expect(end[end.length - 1]).toEqual(bg);
+    });
+  }
+
+  test('[both engines] at 200% zoom size the body scrolls, the action row stays put, and Tab never lands under it', async ({ page }) => {
+    await page.setViewportSize({ width: 160, height: 284 });
+    await go(page);
+    const m = await page.evaluate(() => {
+      const b = document.getElementById('card-body');
+      return { scrolls: b.scrollHeight > b.clientHeight, overflowY: getComputedStyle(b).overflowY, bg: getComputedStyle(b).backgroundImage };
+    });
+    expect(m.scrolls).toBe(true);
+    expect(m.overflowY).toBe('auto');
+    expect(m.bg).toContain('linear-gradient'); // the scroll cue
+    const before = await page.locator('#card-ack').boundingBox();
+    await page.evaluate(() => { document.getElementById('card-body').scrollTop = 99999; });
+    expect(await page.locator('#card-ack').boundingBox()).toEqual(before);
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('Tab');
+      const r = await page.evaluate(() => {
+        const a = document.activeElement;
+        if (!a || !a.closest('#card')) return true;
+        const b = a.getBoundingClientRect();
+        const hit = document.elementFromPoint(b.left + b.width / 2, Math.min(b.bottom - 1, Math.max(b.top + 1, b.top + b.height / 2)));
+        return !!hit && (hit === a || a.contains(hit) || hit.contains(a));
+      });
+      expect(r).toBe(true);
+    }
+  });
+
+  test('the Privacy card (long) keeps Close on screen at 320x568 and Forget is reachable by scrolling the body', async ({ page }) => {
+    await seedAck(page);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await go(page);
+    await page.locator('footer').getByRole('button', { name: 'Privacy' }).click();
+    const close = await page.locator('#card-close').boundingBox();
+    expect(close.y + close.height).toBeLessThanOrEqual(568);
+    await page.locator('#forget').scrollIntoViewIfNeeded();
+    await expect(page.locator('#forget')).toBeInViewport();
+    expect(await page.evaluate(() => { const f = document.getElementById('forget').getBoundingClientRect(); const a = document.querySelector('.card-actions').getBoundingClientRect(); return f.bottom <= a.top + 0.5; })).toBe(true);
+  });
+
+  test('the summary stays short and the full text is behind the links after acknowledging', async ({ page }) => {
+    await go(page);
+    expect((await card(page).innerText()).split(/\s+/).length).toBeLessThan(150);
+    await page.getByRole('button', { name: 'Acknowledge' }).click();
+    await page.locator('footer').getByRole('button', { name: 'Privacy' }).click();
+    await expect(card(page)).toContainText('GitHub Pages');
+  });
+
+  test('without JavaScript the page says nothing is stored and there is no card', async ({ browser }) => {
+    const ctx = await browser.newContext({ javaScriptEnabled: false });
+    const page = await ctx.newPage();
+    await page.goto('/index.html');
+    expect(await page.locator('body').innerText()).toContain('Without JavaScript, nothing is stored in this browser, and this page has no card or button.');
+    await expect(page.locator('#card')).toBeHidden();
+    await ctx.close();
   });
 });
 
@@ -235,6 +373,16 @@ test.describe('saved choices', () => {
     expect((await store(page)).sel).toBe('alpha-town.city-council');
   });
 
+  test('a stale saved value with nothing usable is listed once, then removed from storage', async ({ page }) => {
+    await go(page);
+    await setStore(page, SEL, 'nowhere-town.all');
+    await page.goto('/index.html');
+    await expect(page.locator('#restore')).toContainText('(not found)');
+    expect((await store(page)).sel).toBeNull();
+    await page.goto('/index.html');
+    await expect(page.locator('#restore')).toBeHidden();
+  });
+
   test('a huge saved value is clipped and does not break the page', async ({ page }) => {
     await go(page);
     await setStore(page, SEL, 'x'.repeat(200000));
@@ -242,6 +390,47 @@ test.describe('saved choices', () => {
     await expect(page.locator('#picker')).toBeVisible();
     await expect(page.locator('#restore li')).toHaveCount(1);
     await expect(page.locator('#address')).toHaveValue('');
+  });
+
+  test('a hashchange to an empty #v1= means no selection and does not restore saved choices', async ({ page }) => {
+    await go(page, '#v1=alpha-town.city-council');
+    await expect(page.getByLabel('City Council (2 meetings)')).toBeChecked();
+    await page.evaluate(() => { location.hash = '#v1='; });
+    await expect(page.getByLabel('City Council (2 meetings)')).not.toBeChecked();
+    await expect(page.locator('#bar-status')).toHaveText('No calendars selected');
+    await expect(page.locator('#restore')).toBeHidden();
+    // and the saved copy was not put back: a later hashchange to nothing keeps it empty
+    await page.evaluate(() => { location.hash = '#v1='; });
+    await page.evaluate(() => { location.hash = '#v1=alpha-town.all'; });
+    await expect(page.getByLabel(/All meetings in Alpha Town/)).toBeChecked();
+  });
+
+  test('the first load with an empty #v1= still falls back to the saved choices', async ({ page }) => {
+    await go(page);
+    await setStore(page, SEL, 'alpha-town.city-council');
+    await page.goto('about:blank'); // a real load, not a same-page hash change
+    await page.goto('/index.html#v1=');
+    await expect(page.getByLabel('City Council (2 meetings)')).toBeChecked();
+  });
+
+  test('a well-formed fragment whose parts are all unknown does not delete the saved selection', async ({ page }) => {
+    await go(page);
+    await setStore(page, SEL, 'alpha-town.city-council');
+    for (const how of ['load', 'hashchange']) {
+      if (how === 'load') {
+        await page.goto('about:blank');
+        await page.goto('/index.html#v1=nowhere-town.all');
+      } else {
+        await page.evaluate(() => { location.hash = '#v1=gone-town.all'; });
+        await expect(page.locator('#restore')).toContainText('gone-town.all (not found)');
+      }
+      await expect(page.locator('#restore')).toContainText('(not found)');
+      await expect(page.locator('#bar-status')).toHaveText('No calendars selected');
+      expect((await store(page)).sel).toBe('alpha-town.city-council');
+    }
+    // the next real change does replace it
+    await page.getByLabel('Planning Commission (2 meetings)').check();
+    expect((await store(page)).sel).toBe('alpha-town.planning-commission');
   });
 
   test('"Forget my choices" clears both keys and stops saving until reload', async ({ page }) => {

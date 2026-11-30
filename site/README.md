@@ -17,8 +17,11 @@ links built only from validated slugs, no third-party code.
   height and holds no disclosure text. On wider screens the panel is ordinary page content, always open.
 * "Disclaimer" and "Privacy" are buttons styled as links (footer, and the expanded phone panel). They open one native
   `<dialog>` (`#card`, `showModal`) whose text lives in `index.html`; the same text is repeated inside `<noscript>`
-  (a unit test keeps the two identical), because cards need script. Change the wording in both places.
-* First visit: the card opens with both texts and a single Acknowledge button; Esc does not dismiss it.
+  (a unit test keeps the two identical, apart from the prefix on the storage paragraph), because cards need script. Change the wording in both places.
+* First visit: the card opens with a brief summary of the disclaimer and privacy points and a single Acknowledge
+  button; Esc does not dismiss it. The card is a flex column with a scrolling body and a fixed action row, so
+  Acknowledge is on screen at once (down to 200% zoom on a phone); a shadow at the body's edge shows when it scrolls.
+  The full texts stay in the Disclaimer and Privacy cards. Without JavaScript there is no card and nothing is stored.
 * Storage is `localStorage` with exactly two keys, not cookies (a cookie on the host would be sent with every
   request; local storage never leaves the browser): `provenage.ack` (the notice version acknowledged) and
   `provenage.sel` (the current selection, same canonical form as the `#v1=` fragment). Raise `NOTICE_VERSION` in

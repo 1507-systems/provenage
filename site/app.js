@@ -23,6 +23,8 @@ const NOTICE_VERSION = 1;
 const MAX_STORED_CHARS = 4096;
 /** After "Forget my choices", nothing is saved again until the page is reloaded. */
 let forgotten = false;
+/** True while the saved selection must survive: a fragment or saved text was well-formed but nothing in it could be used. Cleared by the next real change. */
+let holdSaved = false;
 
 function storeGet(key) {
   try {
@@ -237,6 +239,7 @@ function renderGroups() {
       const cb = el('input', { type: 'checkbox' });
       cb.addEventListener('change', () => {
         setAll(j.slug, cb.checked);
+        holdSaved = false;
         sync();
       });
       boxes.set(j.slug, cb);
@@ -250,6 +253,7 @@ function renderGroups() {
       const cb = el('input', { type: 'checkbox' });
       cb.addEventListener('change', () => {
         setBody(j.slug, b.slug, cb.checked);
+        holdSaved = false;
         sync();
       });
       boxes.set(`${j.slug}/${b.slug}`, cb);
@@ -339,6 +343,7 @@ function sync() {
 
 function persistSelection() {
   if (forgotten) return;
+  if (holdSaved && refCount() === 0) return;
   const selection = currentSelection();
   if (selection) storeSet(SEL_KEY, selection);
   else storeDel(SEL_KEY);
@@ -486,6 +491,7 @@ const FRAG_RE = /^#v1=([a-z0-9._-]*)$/;
  */
 function applySelectionText(text, saved = false) {
   sel.clear();
+  holdSaved = false;
   const problems = [];
   let renamed = 0;
   const parts = text.split('_');
@@ -555,14 +561,25 @@ function applySelectionText(text, saved = false) {
     }
   }
   box.hidden = box.childElementCount === 0;
+  // Well-formed but entirely unusable text (an old index, a typo) must not wipe what was saved.
+  holdSaved = !saved && refCount() === 0 && problems.length > 0;
   sync();
 }
 
-function restoreFromFragment() {
+function restoreFromFragment(initial = true) {
   const hash = location.hash; // read first: restoring saved choices rewrites the address
   const m = FRAG_RE.exec(hash);
   if (m && m[1]) {
     applySelectionText(m[1]); // an address in the URL always wins over the saved choices
+    return;
+  }
+  if (!initial) {
+    // Moving to an empty "#v1=" while the page is open means "no selection"; only the first load falls back to storage.
+    sel.clear();
+    holdSaved = false;
+    $('restore').replaceChildren();
+    $('restore').hidden = true;
+    sync();
     return;
   }
   restoreSaved();
@@ -594,7 +611,7 @@ function pasteAddress() {
 
 // ---------- cards (native <dialog>) ----------
 const CARDS = {
-  first: { title: 'Before you start', show: ['disclaimer', 'privacy'], ack: true },
+  first: { title: 'Before you start', show: ['first-summary'], ack: true },
   disclaimer: { title: 'Disclaimer', show: ['disclaimer'] },
   privacy: { title: 'Privacy', show: ['privacy'], forget: true },
 };
@@ -613,7 +630,7 @@ function openCard(mode, from = null) {
   $('forget-msg').textContent = '';
   opener = from;
   card.showModal();
-  card.scrollTop = 0;
+  $('card-body').scrollTop = 0;
   $('card-title').focus();
 }
 
@@ -697,7 +714,7 @@ $('filter').addEventListener('input', () => model && applyFilter());
 $('paste-go').addEventListener('click', () => model && pasteAddress());
 window.addEventListener('hashchange', () => {
   if (!model) return;
-  if (FRAG_RE.test(location.hash)) restoreFromFragment();
+  if (FRAG_RE.test(location.hash)) restoreFromFragment(false);
   else {
     sel.clear();
     sync();
