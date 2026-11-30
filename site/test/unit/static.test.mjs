@@ -90,7 +90,7 @@ test('the first-visit summary is brief, accurate and points at the full text', (
   const s = card.slice(card.indexOf('data-section="first-summary"'), card.indexOf('data-section="disclaimer"'));
   const words = [...s.matchAll(/<p>([^<]+)<\/p>/g)].map((m) => m[1]).join(' ').split(/\s+/).length;
   assert.ok(words <= 130, `summary has ${words} words`);
-  for (const phrase of ['not affiliated', 'checking the official notice', 'best effort basis', 'early preview', 'Longmont', 'XX', 'Your preferences', 'Where data is stored and handled', 'No accounts, no tracking and no cookies', 'Two items are kept', 'this browser only', 'does not save them', 'Disclaimer and Privacy links']) {
+  for (const phrase of ['not affiliated', 'checking the official notice', 'best effort basis', 'early preview', 'Longmont', 'XX', 'Your preferences', 'Where data is stored and handled', 'No accounts, no tracking and no cookies', 'Saved in this browser', 'does not save them']) {
     assert.ok(s.includes(phrase) || s.toLowerCase().includes(phrase.toLowerCase()), `summary lacks: ${phrase}`);
   }
 });

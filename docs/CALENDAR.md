@@ -235,7 +235,7 @@ Cloudflare, which runs the service, and GitHub Pages, which hosts the builder pa
 (IP address, requested path) and may keep some of it; the per-IP abuse limit counts requests by
 IP address only, never by address; and a subscriber's calendar service keeps the address it was given. GitHub never
 sees the selection when the page loads, because it lives in the URL fragment, which browsers do not send. The builder page itself sets no cookies and has no analytics; it keeps two items
-in the visitor's own browser (local storage, never sent anywhere): that the notice was acknowledged, and the current
+in the visitor's own browser (local storage, which the browser never sends anywhere; the selection also travels in the calendar address, as described above): that the notice was acknowledged, and the current
 selection, so a return visit starts where the last one ended. A `#v1=` fragment in the address wins over the saved
 selection, and the page's Privacy card has a button that clears both. The `.ics` and `/mix/` responses carry no CORS header; only `calendar/index.json` does,
 so the builder page on another origin can read it.
