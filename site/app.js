@@ -19,7 +19,7 @@ const $ = (id) => document.getElementById(id);
 const ACK_KEY = 'provenage.ack'; // the notice version that was acknowledged
 const SEL_KEY = 'provenage.sel'; // the current selection, in the same canonical form as the #v1= fragment
 /** Raise when the disclaimer or privacy text changes materially, so the first-visit card shows again. */
-const NOTICE_VERSION = 1;
+const NOTICE_VERSION = 2;
 const MAX_STORED_CHARS = 4096;
 /** After "Forget my choices", nothing is saved again until the page is reloaded. */
 let forgotten = false;
@@ -367,11 +367,18 @@ function renderResult(refs, over) {
 
   $('address').value = address;
   let hint = 'Choose at least one calendar above to get an address.';
-  if (issued) hint = `${plural(refs, 'calendar', 'calendars')} in one address.`;
+  // The count is not repeated here: the bar says "N calendars selected" and the field below is the address itself.
+  if (issued) hint = '';
   else if (over) hint = 'No address is issued for this choice. See the note below.';
   else if (selection) hint = 'No address is issued for this choice: it is too long for one address. Untick a few calendars.';
   $('result-hint').textContent = hint;
-  $('bar-status').textContent = issued ? `${plural(refs, 'calendar', 'calendars')} selected` : selection ? 'No address for this choice' : 'No calendars selected';
+  let devSelected = false;
+  for (const [slug, v] of sel) {
+    if (model.jurisdictions.get(slug)?.dev && (v.all || v.bodies.size)) devSelected = true;
+  }
+  // Test data is flagged in the top strip and, so a phone user cannot miss it, in the pinned bar.
+  $('test-warn').textContent = devSelected ? 'This address is for testing and may stop working.' : '';
+  $('bar-status').textContent = issued ? `${plural(refs, 'calendar', 'calendars')} selected${devSelected ? ' \u00b7 test' : ''}` : selection ? 'No address for this choice' : 'No calendars selected';
 
   const https = address;
   const webcal = issued ? webcalOf(address) : '';
@@ -394,12 +401,6 @@ function renderResult(refs, over) {
   if (over) {
     notes.append(el('p', { class: 'note' }, 'These calendars add up to more than one address can carry, so no address is issued. Untick a few, and make a second address for the rest.'));
   }
-  let devSelected = false;
-  for (const [slug, v] of sel) {
-    if (model.jurisdictions.get(slug)?.dev && (v.all || v.bodies.size)) devSelected = true;
-  }
-  if (devSelected) notes.append(el('p', { class: 'note' }, 'This address is for testing and may stop working.'));
-
   renderSeparate();
 }
 

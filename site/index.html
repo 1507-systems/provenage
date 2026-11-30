@@ -12,15 +12,15 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<section class="strip" aria-label="Notice">
+  <p class="strip-preview"><strong>Early preview.</strong> The only real meetings here so far are an unofficial sample for Longmont, Colorado. Places in state XX are made-up test data for trying the builder.</p>
+  <p id="test-warn" class="strip-warn" role="status"></p>
+</section>
 <div class="wrap">
 <header>
   <h1>Meeting calendar builder</h1>
   <p class="lead">Pick the public meetings you want. You get one calendar address that keeps itself up to date in your calendar app.</p>
 </header>
-
-<section class="notice" aria-label="Notice">
-  <p><strong>Early preview.</strong> The only real meetings here so far are an unofficial sample for Longmont, Colorado. Places in state XX are made-up test data for trying the builder.</p>
-</section>
 
 <noscript>
   <section class="box" aria-labelledby="nojs-h">
@@ -34,12 +34,13 @@
   <section class="box" aria-labelledby="nojs-legal-h">
     <h2 id="nojs-legal-h">Disclaimer and privacy</h2>
     <h3>Disclaimer</h3>
-    <p>Unofficial. This is not an official government calendar and is not affiliated with any government, and meeting times can change; check the official notice before attending.</p>
+    <p>Unofficial: This is not an official government calendar and is not affiliated with any government entity. Meeting times can change; all data is provided on a best effort basis, we recommend checking the official notice before attending.</p>
     <p>Early preview: the only real meetings here so far are an unofficial sample for Longmont, Colorado. Places in state XX are made-up test data for trying the builder.</p>
-    <h3>Privacy</h3>
+    <h3>Your preferences</h3>
+    <p>Without JavaScript, nothing is stored in this browser, and this page has no card or button. With JavaScript, two items are kept in this browser only, in its local storage: whether you have acknowledged this notice, and your current selection. They are never sent anywhere. The &ldquo;Forget my choices on this device&rdquo; button clears both.</p>
+    <h3>Where data is stored and handled</h3>
     <p>This page has no accounts, no tracking and no analytics, and it sets no cookies.</p>
     <p>Nothing about your selection is stored on a server. Your choices live in this page's address (after the #), which your browser does not send to anyone.</p>
-    <p>Without JavaScript, nothing is stored in this browser, and this page has no card or button. With JavaScript, two items are kept in this browser only, in its local storage: whether you have acknowledged this notice, and your current selection. They are never sent anywhere. The Privacy card has a button, &ldquo;Forget my choices on this device&rdquo;, that clears both.</p>
     <p>Loading the page fetches one list file from api.1507.systems. The calendar address you get contains your selection, so when your calendar app fetches it, that request goes to api.1507.systems, and your calendar provider sees the address too. The feed service keeps no log of those requests; its network provider may see request paths in its own statistics.</p>
     <p>This page is hosted by GitHub Pages, which sees ordinary request data such as your IP address when you load it.</p>
   </section>
@@ -75,13 +76,13 @@
     </details>
   </section>
 
-  <section id="result" class="result" aria-labelledby="result-h" hidden>
+  <section id="result" class="result" aria-label="Your calendar address" hidden>
     <div class="bar">
       <p id="bar-status" class="bar-status"></p>
       <button type="button" id="bar-toggle" class="btn primary" aria-expanded="false" aria-controls="result-body">Get address</button>
     </div>
     <div id="result-body" class="result-body">
-      <h2 id="result-h">2. Your calendar address</h2>
+      <h2 id="result-h" class="result-h">2. Your calendar address</h2>
       <p id="result-hint" class="muted"></p>
       <label for="address">Calendar address</label>
       <input type="text" id="address" readonly>
@@ -112,7 +113,7 @@
 </main>
 
 <footer>
-  <p class="legal">Unofficial; not an official government calendar.
+  <p class="legal"><span class="legal-note"><span class="note-long">Unofficial; not an official government calendar.</span><span class="note-short">Unofficial calendar</span></span>
     <button type="button" class="linkbtn" data-card="disclaimer" hidden>Disclaimer</button>
     <button type="button" class="linkbtn" data-card="privacy" hidden>Privacy</button>
   </p>
@@ -123,29 +124,31 @@
   <h2 id="card-title" tabindex="-1"></h2>
   <section data-section="first-summary">
     <h3>Disclaimer</h3>
-    <p>Unofficial, and not affiliated with any government. Meeting times can change, so check the official notice before attending.</p>
+    <p>Unofficial: This is not an official government calendar and is not affiliated with any government entity. Meeting times can change; all data is provided on a best effort basis, we recommend checking the official notice before attending.</p>
     <p>This is an early preview. The only real meetings are an unofficial sample for Longmont, Colorado; places in state XX are made-up test data.</p>
-    <h3>Privacy</h3>
-    <p>No accounts, no tracking and no cookies. Nothing about your selection is stored on a server.</p>
+    <h3>Your preferences</h3>
     <p>Two items are kept in this browser only: that you acknowledged this notice, and your current selection.</p>
+    <h3>Where data is stored and handled</h3>
+    <p>No accounts, no tracking and no cookies. Nothing about your selection is stored on a server.</p>
     <p>The full Disclaimer and Privacy text is behind the Disclaimer and Privacy links on this page, once you have acknowledged.</p>
   </section>
   <section data-section="disclaimer">
     <h3>Disclaimer</h3>
-    <p>Unofficial. This is not an official government calendar and is not affiliated with any government, and meeting times can change; check the official notice before attending.</p>
+    <p>Unofficial: This is not an official government calendar and is not affiliated with any government entity. Meeting times can change; all data is provided on a best effort basis, we recommend checking the official notice before attending.</p>
     <p>Early preview: the only real meetings here so far are an unofficial sample for Longmont, Colorado. Places in state XX are made-up test data for trying the builder.</p>
   </section>
   <section data-section="privacy">
-    <h3>Privacy</h3>
-    <p>This page has no accounts, no tracking and no analytics, and it sets no cookies.</p>
-    <p>Nothing about your selection is stored on a server. Your choices live in this page's address (after the #), which your browser does not send to anyone.</p>
-    <p>Two items are kept in this browser only, in its local storage: whether you have acknowledged this notice, and your current selection. They are never sent anywhere. The Privacy card has a button, &ldquo;Forget my choices on this device&rdquo;, that clears both.</p>
-    <p>Loading the page fetches one list file from api.1507.systems. The calendar address you get contains your selection, so when your calendar app fetches it, that request goes to api.1507.systems, and your calendar provider sees the address too. The feed service keeps no log of those requests; its network provider may see request paths in its own statistics.</p>
-    <p>This page is hosted by GitHub Pages, which sees ordinary request data such as your IP address when you load it.</p>
+    <h3>Your preferences</h3>
+    <p>Two items are kept in this browser only, in its local storage: whether you have acknowledged this notice, and your current selection. They are never sent anywhere. The &ldquo;Forget my choices on this device&rdquo; button clears both.</p>
     <div id="forget-row">
       <button type="button" id="forget" class="btn">Forget my choices on this device</button>
       <p id="forget-msg" class="muted" role="status"></p>
     </div>
+    <h3>Where data is stored and handled</h3>
+    <p>This page has no accounts, no tracking and no analytics, and it sets no cookies.</p>
+    <p>Nothing about your selection is stored on a server. Your choices live in this page's address (after the #), which your browser does not send to anyone.</p>
+    <p>Loading the page fetches one list file from api.1507.systems. The calendar address you get contains your selection, so when your calendar app fetches it, that request goes to api.1507.systems, and your calendar provider sees the address too. The feed service keeps no log of those requests; its network provider may see request paths in its own statistics.</p>
+    <p>This page is hosted by GitHub Pages, which sees ordinary request data such as your IP address when you load it.</p>
   </section>
   </div>
   <div class="card-actions">
