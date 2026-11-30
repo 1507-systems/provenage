@@ -230,7 +230,7 @@ once with `--force`.
 The selection is part of the address, so it reaches the server on every fetch by a calendar app or calendar service
 (the response repeats it in the calendar description, and responses may be cached by clients or caches along the way
 for up to 5 minutes). The Worker builds each calendar fresh and stores nothing: it has no per-request storage,
-observability is off in its configuration, and its source calls no `console.*` (a test fails if it does). What remains
+observability is off in its configuration, and its source calls no `console.*` (a test fails if it does). On the hosted instance at api.1507.systems, the shared front router in front of the Worker may write one log line per request for troubleshooting (method, path, status, timing, datacentre, User-Agent and whether a rate limit was hit); the path is the calendar address, so it contains the selection. Cloudflare keeps those logs for a short time, with no fixed retention promised. No account ties an address to a person, and a self-hosted copy avoids that log. What remains
 outside its control: Cloudflare, which runs the service, and GitHub Pages, which hosts the builder page, handle
 ordinary request data (IP address, requested path) and may keep some of it; the per-IP abuse limit counts requests by
 IP address only, never by calendar address; and a subscriber's calendar service keeps the address it was given. GitHub
