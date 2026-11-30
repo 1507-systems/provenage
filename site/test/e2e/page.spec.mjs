@@ -20,7 +20,7 @@ async function serveIndex(page, doc = fixture, status = 200) {
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
     try {
-      if (localStorage.getItem('provenage.ack') === null) localStorage.setItem('provenage.ack', '1');
+      if (localStorage.getItem('provenage.ack') === null) localStorage.setItem('provenage.ack', '2');
     } catch {
       /* storage blocked */
     }
@@ -332,7 +332,8 @@ test('no JavaScript: the noscript text and links are shown', async ({ browser })
   expect(text).not.toContain('Loading the list of calendars');
   expect(text).not.toContain('Your calendar address');
   // Cards need script, so the disclaimer and privacy text is in plain view here.
-  expect(text).toContain('not affiliated with any government');
+  expect(text).toContain('not affiliated with any government entity');
+  expect(text).toContain('best effort basis');
   expect(text).toContain('no accounts, no tracking and no analytics');
   expect(text).toContain('hosted by GitHub Pages');
   const html = await page.content();
@@ -407,12 +408,12 @@ test('test override of the API base works (own origin, loosened CSP copy)', asyn
   await expect(page.locator('#address')).toHaveValue('http://127.0.0.1:4173/fake-api/mix/v1/alpha-town.city-council.ics');
 });
 
-test('notice banner is visible, plain text, and readable at 320 px in light and dark', async ({ page }) => {
+test('early-preview strip is visible, plain text, and readable at 320 px in light and dark', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme });
     await open(page);
-    const n = page.locator('.notice');
+    const n = page.locator('.strip-preview');
     await expect(n).toBeVisible();
     await expect(n).toContainText('Early preview. The only real meetings here so far are an unofficial sample for Longmont, Colorado. Places in state XX are made-up test data for trying the builder.');
     expect(await n.locator('button, a, input').count()).toBe(0);

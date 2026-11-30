@@ -49,7 +49,7 @@ const seedAck = (page) =>
   page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
-    localStorage.setItem('provenage.ack', '1');
+    localStorage.setItem('provenage.ack', '2');
   });
 const card = (page) => page.locator('#card');
 const SEL_TEXT = 'alpha-town.city-council.planning-commission_beta-county.board-of-commissioners';
@@ -77,7 +77,7 @@ test.describe('first visit', () => {
     await go(page);
     await page.getByRole('button', { name: 'Acknowledge' }).click();
     await expect(card(page)).toBeHidden();
-    expect((await store(page)).ack).toBe('1');
+    expect((await store(page)).ack).toBe('2');
     await page.reload();
     await expect(page.locator('#picker')).toBeVisible();
     await expect(card(page)).toBeHidden();
@@ -89,6 +89,9 @@ test.describe('first visit', () => {
     await page.reload();
     await expect(card(page)).toBeVisible();
     await setStore(page, ACK, '1');
+    await page.reload();
+    await expect(card(page)).toBeVisible();
+    await setStore(page, ACK, '2');
     await page.reload();
     await expect(card(page)).toBeHidden();
     await setStore(page, ACK, '99');
@@ -245,7 +248,7 @@ test.describe('Disclaimer and Privacy links', () => {
   test('the Disclaimer card keeps the unofficial wording and the early-preview note', async ({ page }) => {
     await go(page);
     await page.locator('footer').getByRole('button', { name: 'Disclaimer' }).click();
-    await expect(card(page)).toContainText('not an official government calendar');
+    await expect(card(page)).toContainText('Unofficial: This is not an official government calendar and is not affiliated with any government entity. Meeting times can change; all data is provided on a best effort basis, we recommend checking the official notice before attending.');
     await expect(card(page)).toContainText('Early preview');
     await expect(card(page)).toContainText('Longmont, Colorado');
     expect(await card(page).innerText()).not.toContain('GitHub Pages');
@@ -255,6 +258,8 @@ test.describe('Disclaimer and Privacy links', () => {
     await go(page);
     await page.locator('footer').getByRole('button', { name: 'Privacy' }).click();
     const t = await card(page).innerText();
+    await expect(card(page).getByRole('heading', { name: 'Your preferences' })).toBeVisible();
+    await expect(card(page).getByRole('heading', { name: 'Where data is stored and handled' })).toBeVisible();
     for (const phrase of ['no accounts', 'no analytics', 'Two items are kept in this browser only', 'api.1507.systems', 'GitHub Pages']) {
       expect(t).toContain(phrase);
     }
@@ -341,7 +346,7 @@ test.describe('saved choices', () => {
     await expect(page.getByLabel(/All meetings in Beta County/)).toBeChecked();
     await expect(page.locator('#restore')).toContainText('restored');
     await expect(page.locator('#address')).toHaveValue(`${API}/mix/v1/alpha-town.city-council_beta-county.all.ics`);
-    await expect(page.locator('#bar-status')).toHaveText('2 calendars selected');
+    await expect(page.locator('#bar-status')).toHaveText('2 calendars selected \u00b7 test');
   });
 
   test('a #v1= fragment wins over the saved choices and replaces them', async ({ page }) => {
@@ -435,7 +440,7 @@ test.describe('saved choices', () => {
 
   test('"Forget my choices" clears both keys and stops saving until reload', async ({ page }) => {
     await go(page, '#v1=alpha-town.city-council');
-    expect(await store(page)).toEqual({ ack: '1', sel: 'alpha-town.city-council' });
+    expect(await store(page)).toEqual({ ack: '2', sel: 'alpha-town.city-council' });
     await page.locator('footer').getByRole('button', { name: 'Privacy' }).click();
     await page.getByRole('button', { name: 'Forget my choices on this device' }).click();
     await expect(page.locator('#forget-msg')).toContainText('no longer remembers');
@@ -494,7 +499,7 @@ test.describe('slim bar on phones', () => {
       const bar = await page.locator('#result').boundingBox();
       expect(bar.height).toBeLessThanOrEqual(h * 0.2);
       expect(bar.y + bar.height).toBeCloseTo(h, 0);
-      await expect(page.locator('#bar-status')).toHaveText('3 calendars selected');
+      await expect(page.locator('#bar-status')).toHaveText('3 calendars selected \u00b7 test');
       // Nothing in the collapsed bar is disclosure text, an address or a subscribe button.
       for (const id of ['address', 'copy', 'apple', 'google', 'outlook', 'm365', 'result-hint']) await expect(page.locator(`#${id}`)).toBeHidden();
       expect(await page.locator('#result .bar').innerText()).not.toMatch(/Unofficial|Privacy|Disclaimer|affiliated/);
@@ -559,5 +564,93 @@ test.describe('slim bar on phones', () => {
       if (r) bad.push(r);
     }
     expect(bad).toEqual([]);
+  });
+});
+
+// Layout and banners (operator request, 2026-11-30): footer on one line, tight vertical space, banners above the page.
+test.describe('footer, bar and banners', () => {
+  test.beforeEach(async ({ page }) => {
+    await seedAck(page);
+  });
+
+  for (const w of [390, 320]) {
+    test(`[both engines] ${w} px: the short notice, Disclaimer and Privacy sit on one line and the footer stays short`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: 844 });
+      await go(page, '#v1=alpha-town.city-council');
+      const foot = page.locator('footer');
+      await foot.scrollIntoViewIfNeeded();
+      const tops = [];
+      for (const loc of [foot.locator('.legal-note'), foot.getByRole('button', { name: 'Disclaimer' }), foot.getByRole('button', { name: 'Privacy' })]) {
+        const b = await loc.boundingBox();
+        tops.push(b.y);
+        expect(b.height, 'tap target height').toBeGreaterThanOrEqual(43.5);
+        expect(b.x + b.width).toBeLessThanOrEqual(w);
+      }
+      expect(Math.max(...tops) - Math.min(...tops), `tops ${tops}`).toBeLessThanOrEqual(1);
+      expect((await foot.boundingBox()).height).toBeLessThanOrEqual(52);
+      // Bar plus footer together, at the end of the page, stay small: no dead bands around the footer.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const bar = await page.locator('#result').boundingBox();
+      const f = await foot.boundingBox();
+      expect(f.y - (bar.y + bar.height), 'gap between bar and footer').toBeLessThanOrEqual(8);
+      expect(bar.height + (f.y + f.height - bar.y - bar.height) + (f.y - (bar.y + bar.height))).toBeLessThanOrEqual(120);
+      const pageBottom = await page.evaluate(() => document.documentElement.scrollHeight - (window.scrollY + window.innerHeight));
+      expect(pageBottom).toBeLessThanOrEqual(1);
+      expect(844 - (f.y + f.height), 'space below footer').toBeLessThanOrEqual(8);
+    });
+  }
+
+  test('[both engines] banners come before the page heading in the document and on screen', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go(page, `#v1=${SEL_TEXT}`);
+    const order = await page.evaluate(() => {
+      const strip = document.querySelector('.strip');
+      const h1 = document.querySelector('h1');
+      return { before: !!(strip.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING), stripBottom: strip.getBoundingClientRect().bottom, h1Top: h1.getBoundingClientRect().top, stripTop: strip.getBoundingClientRect().top, firstInBody: document.body.firstElementChild === strip };
+    });
+    expect(order.before).toBe(true);
+    expect(order.firstInBody).toBe(true);
+    expect(order.stripTop).toBeLessThanOrEqual(1);
+    expect(order.stripBottom).toBeLessThanOrEqual(order.h1Top);
+    const strip = page.locator('.strip');
+    await expect(strip).toContainText('Early preview.');
+    await expect(strip).toContainText('This address is for testing and may stop working.');
+    await expect(page.locator('#notes')).not.toContainText('for testing');
+    await expect(page.locator('#test-warn')).toHaveAttribute('role', 'status');
+    await expect(page.locator('#bar-status')).toHaveText('3 calendars selected \u00b7 test');
+    expect((await axe(page)).violations).toEqual([]);
+  });
+
+  test('the testing warning shows only while test data is selected, and the bar tag goes with it', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go(page, '#v1=alpha-town.city-council');
+    await expect(page.locator('#test-warn')).toHaveText('');
+    await expect(page.locator('#bar-status')).toHaveText('1 calendar selected');
+    await go(page, '#v1=alpha-town.city-council_beta-county.board-of-commissioners');
+    await expect(page.locator('#test-warn')).toHaveText('This address is for testing and may stop working.');
+    await expect(page.locator('#bar-status')).toHaveText('2 calendars selected \u00b7 test');
+  });
+
+  for (const scheme of ['light', 'dark']) {
+    test(`${scheme}: the top strip with the testing warning is axe clean at 320 px`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width: 320, height: 640 });
+      await go(page, `#v1=${SEL_TEXT}`);
+      expect((await axe(page)).violations).toEqual([]);
+      await page.locator('#bar-toggle').click();
+      expect((await axe(page)).violations).toEqual([]);
+    });
+  }
+
+  test('phone panel has no "Your calendar address" heading or count line; wide screens keep the heading', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go(page, `#v1=${SEL_TEXT}`);
+    await page.locator('#bar-toggle').click();
+    await expect(page.getByRole('heading', { name: /Your calendar address/ })).toHaveCount(0);
+    await expect(page.locator('#result')).toHaveAccessibleName('Your calendar address');
+    await expect(page.locator('#result')).not.toContainText('in one address');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(page.getByRole('heading', { name: '2. Your calendar address' })).toBeVisible();
+    await expect(page.locator('#result')).not.toContainText('in one address');
   });
 });

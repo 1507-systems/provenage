@@ -14,14 +14,25 @@ links built only from validated slugs, no third-party code.
 * On phones (up to 40rem wide) the result panel is a slim bar pinned to the bottom: a one-line status ("3 calendars
   selected") and a "Get address" button that expands the address, the Copy / Apple / Google / Outlook.com /
   Microsoft 365 buttons and the separate-feed links in place. The collapsed bar stays under 20% of the viewport
-  height and holds no disclosure text. On wider screens the panel is ordinary page content, always open.
+  height and holds no disclosure text. On phones the panel has no visible heading and no "N calendars in one address"
+  line (the bar already says how many; the region keeps its name through `aria-label`). On wider screens the panel
+  is ordinary page content, always open, and keeps its "2. Your calendar address" heading.
+* The early-preview note is a compact strip at the very top of the page, above the h1, so screenshots look like the
+  product. The "This address is for testing and may stop working." warning appears in that same strip (a polite
+  `role="status"` region) while the selection includes test data (`status: dev` places), and the pinned bar adds
+  "· test" to its status (for example "4 calendars selected · test").
+* The footer is one line down to 320 px: a short notice ("Unofficial calendar" on phones, the full short notice on
+  wide screens), Disclaimer and Privacy, each link at least 44 px tall by padding, with no extra margins.
 * "Disclaimer" and "Privacy" are buttons styled as links (footer, and the expanded phone panel). They open one native
   `<dialog>` (`#card`, `showModal`) whose text lives in `index.html`; the same text is repeated inside `<noscript>`
   (a unit test keeps the two identical, apart from the prefix on the storage paragraph), because cards need script. Change the wording in both places.
 * First visit: the card opens with a brief summary of the disclaimer and privacy points and a single Acknowledge
   button; Esc does not dismiss it. The card is a flex column with a scrolling body and a fixed action row, so
   Acknowledge is on screen at once (down to 200% zoom on a phone); a shadow at the body's edge shows when it scrolls.
-  The full texts stay in the Disclaimer and Privacy cards. Without JavaScript there is no card and nothing is stored.
+  The full texts stay in the Disclaimer and Privacy cards. The unofficial notice reads the same everywhere
+  it appears in full (Disclaimer card, first-visit card, noscript); the Privacy card has two headed sections, "Your
+  preferences" and "Where data is stored and handled" (the first-visit card keeps a short summary under the same
+  names). Every Privacy statement was checked against `app.js` and `workers/feeds` (observability off, no `console.*`). Without JavaScript there is no card and nothing is stored.
 * Storage is `localStorage` with exactly two keys, not cookies (a cookie on the host would be sent with every
   request; local storage never leaves the browser): `provenage.ack` (the notice version acknowledged) and
   `provenage.sel` (the current selection, same canonical form as the `#v1=` fragment). Raise `NOTICE_VERSION` in

@@ -71,7 +71,7 @@ test('storage: two keys only, no cookies, no network storage APIs', () => {
 test('the no-JavaScript text repeats the full card text word for word (storage paragraph is prefixed)', () => {
   const text = (frag) => [...frag.matchAll(/<p>([^<]+)<\/p>/g)].map((m) => m[1]);
   const card = html.slice(html.indexOf('<dialog'), html.indexOf('</dialog>'));
-  const full = card.slice(card.indexOf('<section data-section="disclaimer">'), card.indexOf('<div id="forget-row">'));
+  const full = card.slice(card.indexOf('<section data-section="disclaimer">'), card.indexOf('<div class="card-actions">'));
   const nojs = html.slice(html.indexOf('<noscript>'), html.indexOf('</noscript>'));
   const want = text(full);
   assert.ok(want.length >= 7, 'card has the disclaimer and privacy paragraphs');
@@ -90,7 +90,24 @@ test('the first-visit summary is brief, accurate and points at the full text', (
   const s = card.slice(card.indexOf('data-section="first-summary"'), card.indexOf('data-section="disclaimer"'));
   const words = [...s.matchAll(/<p>([^<]+)<\/p>/g)].map((m) => m[1]).join(' ').split(/\s+/).length;
   assert.ok(words <= 130, `summary has ${words} words`);
-  for (const phrase of ['not affiliated', 'check the official notice', 'early preview', 'Longmont', 'XX', 'No accounts, no tracking and no cookies', 'Two items are kept', 'this browser only', 'is stored on a server', 'Disclaimer and Privacy links']) {
+  for (const phrase of ['not affiliated', 'checking the official notice', 'best effort basis', 'early preview', 'Longmont', 'XX', 'Your preferences', 'Where data is stored and handled', 'No accounts, no tracking and no cookies', 'Two items are kept', 'this browser only', 'is stored on a server', 'Disclaimer and Privacy links']) {
     assert.ok(s.includes(phrase) || s.toLowerCase().includes(phrase.toLowerCase()), `summary lacks: ${phrase}`);
   }
+});
+
+test('the unofficial notice is the operator wording, word for word, in the card and the no-JavaScript text', () => {
+  const notice = 'Unofficial: This is not an official government calendar and is not affiliated with any government entity. Meeting times can change; all data is provided on a best effort basis, we recommend checking the official notice before attending.';
+  const card = html.slice(html.indexOf('<dialog'), html.indexOf('</dialog>'));
+  const nojs = html.slice(html.indexOf('<noscript>'), html.indexOf('</noscript>'));
+  assert.equal(card.split(`<p>${notice}</p>`).length - 1, 2, 'first-visit summary and Disclaimer card');
+  assert.ok(nojs.includes(`<p>${notice}</p>`));
+});
+
+test('the Privacy card is split into the two named sections, each under a real heading, preferences first', () => {
+  const card = html.slice(html.indexOf('<dialog'), html.indexOf('</dialog>'));
+  const priv = card.slice(card.indexOf('<section data-section="privacy">'), card.indexOf('<div class="card-actions">'));
+  const heads = [...priv.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1]);
+  assert.deepEqual(heads, ['Your preferences', 'Where data is stored and handled']);
+  assert.ok(priv.indexOf('id="forget"') > priv.indexOf('Your preferences') && priv.indexOf('id="forget"') < priv.indexOf('Where data is stored and handled'), 'Forget button is in the preferences section');
+  assert.match(app, /const NOTICE_VERSION = 2;/);
 });
