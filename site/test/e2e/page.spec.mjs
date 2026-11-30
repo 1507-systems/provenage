@@ -15,6 +15,18 @@ async function serveIndex(page, doc = fixture, status = 200) {
   );
 }
 
+// These tests exercise the page itself, so they start as a returning visitor who has acknowledged the notice
+// (the first-visit card makes everything behind it inert). cards.spec.mjs covers the card and storage.
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    try {
+      if (localStorage.getItem('provenage.ack') === null) localStorage.setItem('provenage.ack', '1');
+    } catch {
+      /* storage blocked */
+    }
+  });
+});
+
 async function open(page, hash = '', doc = fixture) {
   await serveIndex(page, doc);
   await page.goto(`/index.html${hash}`);
@@ -319,6 +331,10 @@ test('no JavaScript: the noscript text and links are shown', async ({ browser })
   expect(text).toContain('JavaScript is needed for this page');
   expect(text).not.toContain('Loading the list of calendars');
   expect(text).not.toContain('Your calendar address');
+  // Cards need script, so the disclaimer and privacy text is in plain view here.
+  expect(text).toContain('not affiliated with any government');
+  expect(text).toContain('no accounts, no tracking and no analytics');
+  expect(text).toContain('hosted by GitHub Pages');
   const html = await page.content();
   expect(html).toContain(`href="${INDEX_URL}"`);
   expect(html).toMatch(/href="[^"]*docs\/CALENDAR\.md"/);
@@ -437,6 +453,8 @@ test('320x640 SC 2.4.11: focusing the address after the panel scrolled leaves it
   await page.setViewportSize({ width: 320, height: 640 });
   await open(page, '#v1=alpha-town.city-council.planning-commission_beta-county.board-of-commissioners');
   await expect(page.locator('#address')).not.toHaveValue('');
+  // On a phone the address lives in the expandable part of the slim bar; open it first.
+  await page.locator('#bar-toggle').click();
   await page.locator('#separate').evaluate((d) => (d.open = true));
   await page.locator('#separate summary').focus();
   await page.locator('#address').focus();

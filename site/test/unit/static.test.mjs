@@ -61,3 +61,18 @@ test('page files exist and the Pages workflow uploads only the page files', () =
   assert.match(wf, /environment:\s*\n\s*name: github-pages/);
   for (const m of wf.matchAll(/uses:\s*(\S+)@(\S+)/g)) assert.match(m[2], /^[0-9a-f]{40}$/, `${m[1]} pinned by SHA`);
 });
+
+test('storage: two keys only, no cookies, no network storage APIs', () => {
+  assert.doesNotMatch(app, /document\.cookie|indexedDB|sessionStorage|caches\./);
+  const keys = [...app.matchAll(/const (?:ACK|SEL)_KEY = '([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(keys, ['provenage.ack', 'provenage.sel']);
+});
+
+test('the no-JavaScript text repeats the card text word for word', () => {
+  const text = (frag) => [...frag.matchAll(/<p>([^<]+)<\/p>/g)].map((m) => m[1]);
+  const card = html.slice(html.indexOf('<dialog'), html.indexOf('</dialog>'));
+  const nojs = html.slice(html.indexOf('<noscript>'), html.indexOf('</noscript>'));
+  const want = text(card);
+  assert.ok(want.length >= 7, 'card has the disclaimer and privacy paragraphs');
+  for (const p of want) assert.ok(nojs.includes(`<p>${p}</p>`), `noscript is missing: ${p.slice(0, 50)}`);
+});

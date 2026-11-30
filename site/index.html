@@ -31,6 +31,18 @@
       <li><a href="https://github.com/1507-systems/provenage/blob/main/docs/CALENDAR.md">How calendar addresses are built (CALENDAR.md)</a></li>
     </ul>
   </section>
+  <section class="box" aria-labelledby="nojs-legal-h">
+    <h2 id="nojs-legal-h">Disclaimer and privacy</h2>
+    <h3>Disclaimer</h3>
+    <p>Unofficial. This is not an official government calendar and is not affiliated with any government, and meeting times can change; check the official notice before attending.</p>
+    <p>Early preview: the only real meetings here so far are an unofficial sample for Longmont, Colorado. Places in state XX are made-up test data for trying the builder.</p>
+    <h3>Privacy</h3>
+    <p>This page has no accounts, no tracking and no analytics, and it sets no cookies.</p>
+    <p>Nothing about your selection is stored on a server. Your choices live in this page's address (after the #), which your browser does not send to anyone.</p>
+    <p>Two items are kept in this browser only, in its local storage: whether you have acknowledged this notice, and your current selection. They are never sent anywhere. The Privacy card has a button, &ldquo;Forget my choices on this device&rdquo;, that clears both.</p>
+    <p>Loading the page fetches one list file from api.1507.systems. The calendar address you get contains your selection, so when your calendar app fetches it, that request goes to api.1507.systems, and your calendar provider sees the address too. The feed service keeps no log of those requests; its network provider may see request paths in its own statistics.</p>
+    <p>This page is hosted by GitHub Pages, which sees ordinary request data such as your IP address when you load it.</p>
+  </section>
 </noscript>
 
 <main id="main">
@@ -64,36 +76,72 @@
   </section>
 
   <section id="result" class="result" aria-labelledby="result-h" hidden>
-    <h2 id="result-h">2. Your calendar address</h2>
-    <p id="result-hint" class="muted"></p>
-    <label for="address">Calendar address</label>
-    <input type="text" id="address" readonly>
-    <div class="actions">
-      <button type="button" id="copy" class="btn primary" disabled>Copy</button>
-      <button type="button" id="apple" class="btn" disabled>Apple Calendar</button>
-      <button type="button" id="google" class="btn" disabled>Google Calendar</button>
-      <button type="button" id="outlook" class="btn" disabled>Outlook.com</button>
-      <button type="button" id="m365" class="btn" disabled>Microsoft 365</button>
+    <div class="bar">
+      <p id="bar-status" class="bar-status"></p>
+      <button type="button" id="bar-toggle" class="btn primary" aria-expanded="false" aria-controls="result-body">Get address</button>
     </div>
-    <p id="action-msg" class="muted" role="status"></p>
-    <div id="notes"></div>
-    <details id="separate" class="change" hidden>
-      <summary>Subscribe to each separately</summary>
-      <ul id="separate-list" class="plain"></ul>
-    </details>
-    <ul class="tips">
-      <li>Subscribe to the address; do not import a file. A subscription updates itself.</li>
-      <li>Changing your choices gives a new address. Remove the old subscription, or you will see every meeting twice.</li>
-      <li>Google Calendar can take up to a day to refresh. Use a computer to add by address; the Google phone app cannot.</li>
-    </ul>
+    <div id="result-body" class="result-body">
+      <h2 id="result-h">2. Your calendar address</h2>
+      <p id="result-hint" class="muted"></p>
+      <label for="address">Calendar address</label>
+      <input type="text" id="address" readonly>
+      <div class="actions">
+        <button type="button" id="copy" class="btn primary" disabled>Copy</button>
+        <button type="button" id="apple" class="btn" disabled>Apple Calendar</button>
+        <button type="button" id="google" class="btn" disabled>Google Calendar</button>
+        <button type="button" id="outlook" class="btn" disabled>Outlook.com</button>
+        <button type="button" id="m365" class="btn" disabled>Microsoft 365</button>
+      </div>
+      <p id="action-msg" class="muted" role="status"></p>
+      <div id="notes"></div>
+      <details id="separate" class="change" hidden>
+        <summary>Subscribe to each separately</summary>
+        <ul id="separate-list" class="plain"></ul>
+      </details>
+      <ul class="tips">
+        <li>Subscribe to the address; do not import a file. A subscription updates itself.</li>
+        <li>Changing your choices gives a new address. Remove the old subscription, or you will see every meeting twice.</li>
+        <li>Google Calendar can take up to a day to refresh. Use a computer to add by address; the Google phone app cannot.</li>
+      </ul>
+      <p class="legal panel-legal">
+        <button type="button" class="linkbtn" data-card="disclaimer">Disclaimer</button>
+        <button type="button" class="linkbtn" data-card="privacy">Privacy</button>
+      </p>
+    </div>
   </section>
 </main>
 
 <footer>
-  <p>Unofficial. This is not an official government calendar, and meeting times can change; check the official notice before attending.</p>
-  <p>Privacy: your choices stay in this page's address and are never sent to us. Loading the list fetches one file; your calendar app later fetches the address you give it, so its provider and our host will see that address.</p>
+  <p class="legal">Unofficial; not an official government calendar.
+    <button type="button" class="linkbtn" data-card="disclaimer" hidden>Disclaimer</button>
+    <button type="button" class="linkbtn" data-card="privacy" hidden>Privacy</button>
+  </p>
 </footer>
 </div>
+<dialog id="card" aria-labelledby="card-title">
+  <h2 id="card-title" tabindex="-1"></h2>
+  <section data-section="disclaimer">
+    <h3>Disclaimer</h3>
+    <p>Unofficial. This is not an official government calendar and is not affiliated with any government, and meeting times can change; check the official notice before attending.</p>
+    <p>Early preview: the only real meetings here so far are an unofficial sample for Longmont, Colorado. Places in state XX are made-up test data for trying the builder.</p>
+  </section>
+  <section data-section="privacy">
+    <h3>Privacy</h3>
+    <p>This page has no accounts, no tracking and no analytics, and it sets no cookies.</p>
+    <p>Nothing about your selection is stored on a server. Your choices live in this page's address (after the #), which your browser does not send to anyone.</p>
+    <p>Two items are kept in this browser only, in its local storage: whether you have acknowledged this notice, and your current selection. They are never sent anywhere. The Privacy card has a button, &ldquo;Forget my choices on this device&rdquo;, that clears both.</p>
+    <p>Loading the page fetches one list file from api.1507.systems. The calendar address you get contains your selection, so when your calendar app fetches it, that request goes to api.1507.systems, and your calendar provider sees the address too. The feed service keeps no log of those requests; its network provider may see request paths in its own statistics.</p>
+    <p>This page is hosted by GitHub Pages, which sees ordinary request data such as your IP address when you load it.</p>
+    <div id="forget-row">
+      <button type="button" id="forget" class="btn">Forget my choices on this device</button>
+      <p id="forget-msg" class="muted" role="status"></p>
+    </div>
+  </section>
+  <div class="card-actions">
+    <button type="button" id="card-ack" class="btn primary" hidden>Acknowledge</button>
+    <button type="button" id="card-close" class="btn">Close</button>
+  </div>
+</dialog>
 <script type="module" src="app.js"></script>
 </body>
 </html>

@@ -13,6 +13,40 @@ const CALENDAR_ORIGIN_PATH = '/calendar/';
 
 const $ = (id) => document.getElementById(id);
 
+// ---------- local storage (two keys, this browser only) ----------
+// localStorage, not cookies: a cookie on the host would ride along with every request to it; this never leaves
+// the browser. Every access is guarded, because private modes and blocked storage throw.
+const ACK_KEY = 'provenage.ack'; // the notice version that was acknowledged
+const SEL_KEY = 'provenage.sel'; // the current selection, in the same canonical form as the #v1= fragment
+/** Raise when the disclaimer or privacy text changes materially, so the first-visit card shows again. */
+const NOTICE_VERSION = 1;
+const MAX_STORED_CHARS = 4096;
+/** After "Forget my choices", nothing is saved again until the page is reloaded. */
+let forgotten = false;
+
+function storeGet(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function storeSet(key, value) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    /* storage unavailable: the page works, it just will not remember */
+  }
+}
+function storeDel(key) {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    /* nothing to clear */
+  }
+}
+const isAcknowledged = () => Number(storeGet(ACK_KEY)) >= NOTICE_VERSION;
+
 /**
  * The API base. The shipped page has no override; tests may add <meta name="provenage-base" content="..."> to a
  * copy of the page (with a matching CSP) to point at a fixture server.
@@ -300,6 +334,14 @@ function sync() {
 
   renderResult(refs, over);
   mirrorToFragment();
+  persistSelection();
+}
+
+function persistSelection() {
+  if (forgotten) return;
+  const selection = currentSelection();
+  if (selection) storeSet(SEL_KEY, selection);
+  else storeDel(SEL_KEY);
 }
 
 function currentSelection() {
@@ -324,6 +366,7 @@ function renderResult(refs, over) {
   else if (over) hint = 'No address is issued for this choice. See the note below.';
   else if (selection) hint = 'No address is issued for this choice: it is too long for one address. Untick a few calendars.';
   $('result-hint').textContent = hint;
+  $('bar-status').textContent = issued ? `${plural(refs, 'calendar', 'calendars')} selected` : selection ? 'No address for this choice' : 'No calendars selected';
 
   const https = address;
   const webcal = issued ? webcalOf(address) : '';
@@ -441,7 +484,7 @@ const FRAG_RE = /^#v1=([a-z0-9._-]*)$/;
  * Tick boxes from selection text (a fragment or a pasted address). Lenient: parts that cannot be used are
  * reported, never silently dropped. Renamed parts follow the index aliases.
  */
-function applySelectionText(text) {
+function applySelectionText(text, saved = false) {
   sel.clear();
   const problems = [];
   let renamed = 0;
@@ -499,10 +542,13 @@ function applySelectionText(text) {
   }
   const box = $('restore');
   box.replaceChildren();
+  if (saved && (problems.length || refCount() > 0)) {
+    box.append(el('p', {}, 'Your choices from your last visit on this device were restored.'));
+  }
   if (problems.length || renamed) {
     if (renamed) box.append(el('p', {}, `${plural(renamed, 'part was', 'parts were')} renamed since that address was made; the current names are ticked.`));
     if (problems.length) {
-      box.append(el('p', {}, 'These parts of that address could not be ticked:'));
+      box.append(el('p', {}, saved ? 'These parts of your saved choices could not be ticked:' : 'These parts of that address could not be ticked:'));
       const ul = el('ul', { class: 'plain' });
       for (const p of problems.slice(0, 20)) ul.append(el('li', {}, p));
       box.append(ul);
@@ -513,9 +559,21 @@ function applySelectionText(text) {
 }
 
 function restoreFromFragment() {
-  const m = FRAG_RE.exec(location.hash);
-  if (m && m[1]) applySelectionText(m[1]);
-  else if (/^#v1=./.test(location.hash)) showNotAddress();
+  const hash = location.hash; // read first: restoring saved choices rewrites the address
+  const m = FRAG_RE.exec(hash);
+  if (m && m[1]) {
+    applySelectionText(m[1]); // an address in the URL always wins over the saved choices
+    return;
+  }
+  restoreSaved();
+  if (/^#v1=./.test(hash)) showNotAddress();
+}
+
+/** Saved choices are untrusted text: checked against the live index exactly like a fragment, bad parts listed. */
+function restoreSaved() {
+  const raw = storeGet(SEL_KEY);
+  if (typeof raw !== 'string' || raw === '') return;
+  applySelectionText(raw.slice(0, MAX_STORED_CHARS), true);
 }
 
 function showNotAddress() {
@@ -532,6 +590,71 @@ function pasteAddress() {
     return;
   }
   applySelectionText(m[1]);
+}
+
+// ---------- cards (native <dialog>) ----------
+const CARDS = {
+  first: { title: 'Before you start', show: ['disclaimer', 'privacy'], ack: true },
+  disclaimer: { title: 'Disclaimer', show: ['disclaimer'] },
+  privacy: { title: 'Privacy', show: ['privacy'], forget: true },
+};
+let opener = null;
+
+function openCard(mode, from = null) {
+  const card = $('card');
+  const c = CARDS[mode];
+  if (!c || card.open) return;
+  card.dataset.mode = mode;
+  $('card-title').textContent = c.title;
+  for (const sec of card.querySelectorAll('[data-section]')) sec.hidden = !c.show.includes(sec.dataset.section);
+  $('card-ack').hidden = !c.ack;
+  $('card-close').hidden = !!c.ack;
+  $('forget-row').hidden = !c.forget;
+  $('forget-msg').textContent = '';
+  opener = from;
+  card.showModal();
+  card.scrollTop = 0;
+  $('card-title').focus();
+}
+
+function wireCards() {
+  const card = $('card');
+  for (const b of document.querySelectorAll('button[data-card]')) {
+    b.hidden = false; // without script these do nothing, so they start hidden
+    b.addEventListener('click', () => openCard(b.dataset.card, b));
+  }
+  $('card-close').addEventListener('click', () => card.close());
+  $('card-ack').addEventListener('click', () => {
+    storeSet(ACK_KEY, String(NOTICE_VERSION));
+    card.close();
+  });
+  $('forget').addEventListener('click', () => {
+    storeDel(ACK_KEY);
+    storeDel(SEL_KEY);
+    forgotten = true;
+    $('forget-msg').textContent = 'Done. This browser no longer remembers your choices or this acknowledgement. Nothing more is saved until you reload the page.';
+  });
+  // The first-visit card is closed only by Acknowledge, so the acknowledgement is deliberate.
+  card.addEventListener('cancel', (e) => {
+    if (card.dataset.mode === 'first') e.preventDefault();
+  });
+  card.addEventListener('close', () => {
+    const from = opener;
+    opener = null;
+    if (from && from.isConnected) from.focus();
+  });
+  if (!isAcknowledged()) openCard('first');
+}
+
+// ---------- slim bar (phones) ----------
+function wirePanel() {
+  const toggle = $('bar-toggle');
+  toggle.addEventListener('click', () => {
+    const open = !$('result').classList.contains('open');
+    $('result').classList.toggle('open', open);
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.textContent = open ? 'Hide address' : 'Get address';
+  });
 }
 
 // ---------- boot ----------
@@ -581,4 +704,6 @@ window.addEventListener('hashchange', () => {
   }
 });
 wireActions();
+wirePanel();
+wireCards();
 load();

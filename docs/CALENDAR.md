@@ -225,7 +225,10 @@ The Worker stores no selection and keeps no log: observability is off in its con
 `console.*` (a test fails if it does), and there is no per-request storage. What remains outside its control:
 Cloudflare may see request paths in its own analytics; GitHub sees page loads of the builder page, but never the
 selection, because it lives in the URL fragment, which browsers do not send; and a subscriber's calendar provider
-sees the address they gave it. The `.ics` and `/mix/` responses carry no CORS header; only `calendar/index.json` does,
+sees the address they gave it. The builder page itself sets no cookies and has no analytics; it keeps two items
+in the visitor's own browser (local storage, never sent anywhere): that the notice was acknowledged, and the current
+selection, so a return visit starts where the last one ended. A `#v1=` fragment in the address wins over the saved
+selection, and the page's Privacy card has a button that clears both. The `.ics` and `/mix/` responses carry no CORS header; only `calendar/index.json` does,
 so the builder page on another origin can read it.
 
 ## Subscription vs import
