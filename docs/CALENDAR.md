@@ -191,7 +191,8 @@ order. A change to anything frozen is a `v2` served beside `v1`.
 
 ### Permanence
 
-Issued `/mix/v1/` addresses keep working for as long as Provenage serves feeds. The publisher refuses (exit 4,
+Issued `/mix/v1/` addresses keep working for as long as Provenage serves feeds, unless a calendar is explicitly retired
+(described after the list below). The publisher refuses (exit 4,
 overridable only by an explicit `--force`, which prints each reason as a warning) changes that would break one:
 
 - an alias, once recorded, is never removed or changed;
@@ -203,8 +204,9 @@ overridable only by an explicit `--force`, which prints each reason as a warning
   applies a jurisdiction alias in one step and would not follow the body alias. This is fixed by adding a body alias
   `<source>/<b>` with the same target for each jurisdiction alias source;
 - a new body alias cannot re-point an address that already resolved to a promised feed (for example through a
-  jurisdiction alias) to a different feed; a `null` alias remains an explicit retirement;
-- the one deliberate exception is retirement: a `null` alias is accepted without `--force`. A retired calendar is skipped and counted in `X-Provenage-Missing`, and an address whose selected calendars are all retired returns 404. Retiring a feed that a jurisdiction alias points at (with a `null` body alias) also retires it for addresses issued through that alias.
+  jurisdiction alias) to a different feed; a `null` alias remains an explicit retirement.
+
+The one deliberate exception is retirement: a `null` alias is accepted without `--force`. A retired calendar is skipped and counted in `X-Provenage-Missing`, and an address whose selected calendars are all retired returns 404. Retiring a feed that a jurisdiction alias points at (with a `null` body alias) also retires it for addresses issued through that alias.
 
 Marking a live jurisdiction `dev` is a maintainer decision that withdraws this promise for it; it is not done for a
 jurisdiction with issued addresses. `--force` is the maintainer override for all of the above, so the promise is
