@@ -49,7 +49,7 @@ const seedAck = (page) =>
   page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
-    localStorage.setItem('provenage.ack', '2');
+    localStorage.setItem('provenage.ack', '3');
   });
 const card = (page) => page.locator('#card');
 const SEL_TEXT = 'alpha-town.city-council.planning-commission_beta-county.board-of-commissioners';
@@ -77,7 +77,7 @@ test.describe('first visit', () => {
     await go(page);
     await page.getByRole('button', { name: 'Acknowledge' }).click();
     await expect(card(page)).toBeHidden();
-    expect((await store(page)).ack).toBe('2');
+    expect((await store(page)).ack).toBe('3');
     await page.reload();
     await expect(page.locator('#picker')).toBeVisible();
     await expect(card(page)).toBeHidden();
@@ -92,6 +92,9 @@ test.describe('first visit', () => {
     await page.reload();
     await expect(card(page)).toBeVisible();
     await setStore(page, ACK, '2');
+    await page.reload();
+    await expect(card(page)).toBeVisible(); // the wording changed materially in version 3
+    await setStore(page, ACK, '3');
     await page.reload();
     await expect(card(page)).toBeHidden();
     await setStore(page, ACK, '99');
@@ -131,6 +134,24 @@ test.describe('first-visit card is usable at once', () => {
       expect(box.y + box.height).toBeLessThanOrEqual(h);
       const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
       expect(o.sw).toBeLessThanOrEqual(o.cw);
+    });
+  }
+
+  // The first-visit text fits the common phone sizes without scrolling (it may still scroll at 375x667 and 320x568,
+  // where the pinned Acknowledge row and the scroll cue take over). Tightened spacing must not mean smaller text.
+  for (const [w, h] of [[390, 844], [393, 852]]) {
+    test(`[both engines] ${w}x${h}: the first-visit card body does not scroll, and its text is at least 16px`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await go(page);
+      const m = await page.evaluate(() => {
+        const b = document.getElementById('card-body');
+        const sizes = [...b.querySelectorAll('[data-section="first-summary"] p, [data-section="first-summary"] h3')].map((e) => parseFloat(getComputedStyle(e).fontSize));
+        return { sh: b.scrollHeight, ch: b.clientHeight, min: Math.min(...sizes), n: sizes.length };
+      });
+      expect(m.n).toBeGreaterThan(5);
+      expect(m.sh).toBeLessThanOrEqual(m.ch);
+      expect(m.min).toBeGreaterThanOrEqual(16);
+      expect(await ackHit(page)).toEqual({ inView: true, top: true });
     });
   }
 
@@ -440,7 +461,7 @@ test.describe('saved choices', () => {
 
   test('"Forget my choices" clears both keys and stops saving until reload', async ({ page }) => {
     await go(page, '#v1=alpha-town.city-council');
-    expect(await store(page)).toEqual({ ack: '2', sel: 'alpha-town.city-council' });
+    expect(await store(page)).toEqual({ ack: '3', sel: 'alpha-town.city-council' });
     await page.locator('footer').getByRole('button', { name: 'Privacy' }).click();
     await page.getByRole('button', { name: 'Forget my choices on this device' }).click();
     await expect(page.locator('#forget-msg')).toContainText('no longer remembers');

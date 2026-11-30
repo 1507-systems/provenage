@@ -90,7 +90,7 @@ test('the first-visit summary is brief, accurate and points at the full text', (
   const s = card.slice(card.indexOf('data-section="first-summary"'), card.indexOf('data-section="disclaimer"'));
   const words = [...s.matchAll(/<p>([^<]+)<\/p>/g)].map((m) => m[1]).join(' ').split(/\s+/).length;
   assert.ok(words <= 130, `summary has ${words} words`);
-  for (const phrase of ['not affiliated', 'checking the official notice', 'best effort basis', 'early preview', 'Longmont', 'XX', 'Your preferences', 'Where data is stored and handled', 'No accounts, no tracking and no cookies', 'Two items are kept', 'this browser only', 'is stored on a server', 'Disclaimer and Privacy links']) {
+  for (const phrase of ['not affiliated', 'checking the official notice', 'best effort basis', 'early preview', 'Longmont', 'XX', 'Your preferences', 'Where data is stored and handled', 'No accounts, no tracking and no cookies', 'Two items are kept', 'this browser only', 'does not save them', 'Disclaimer and Privacy links']) {
     assert.ok(s.includes(phrase) || s.toLowerCase().includes(phrase.toLowerCase()), `summary lacks: ${phrase}`);
   }
 });
@@ -109,5 +109,5 @@ test('the Privacy card is split into the two named sections, each under a real h
   const heads = [...priv.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1]);
   assert.deepEqual(heads, ['Your preferences', 'Where data is stored and handled']);
   assert.ok(priv.indexOf('id="forget"') > priv.indexOf('Your preferences') && priv.indexOf('id="forget"') < priv.indexOf('Where data is stored and handled'), 'Forget button is in the preferences section');
-  assert.match(app, /const NOTICE_VERSION = 2;/);
+  assert.match(app, /const NOTICE_VERSION = 3;/);
 });

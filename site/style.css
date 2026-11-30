@@ -110,7 +110,7 @@ dialog {
 dialog[open] { display: flex; flex-direction: column; }
 dialog::backdrop { background: rgba(0, 0, 0, .6); }
 .card-body {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .75rem 1rem;
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .5rem 1rem;
   /* Scroll cue: a shadow at the edge that still has more content; it vanishes when the body is scrolled to that end. */
   background:
     linear-gradient(var(--bg) 30%, transparent) 0 0 / 100% 2.5rem no-repeat local,
@@ -120,9 +120,11 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 }
 dialog h2 { margin-top: 0; }
 .card-body:focus-visible { outline-offset: -4px; }
-dialog h3 { display: none; font-size: 1.05rem; margin: 1rem 0 .25rem; }
+/* Compact vertical rhythm inside cards so the first-visit text fits a phone without scrolling; text stays 16px or larger. */
+dialog h3 { display: none; font-size: 1.05rem; margin: .75rem 0 .15rem; }
+dialog p { margin: .4rem 0; }
 dialog[data-mode="first"] h3, dialog[data-mode="privacy"] h3 { display: block; }
-dialog[data-mode="first"] h3:first-of-type, dialog[data-mode="privacy"] h3:first-of-type { margin-top: .25rem; }
+dialog[data-mode="first"] h3:first-of-type, dialog[data-mode="privacy"] h3:first-of-type { margin-top: 0; }
 dialog h2:focus { outline: none; }
 .card-actions {
   flex: none; display: flex; flex-wrap: wrap; gap: .25rem; padding: .5rem 1rem;
