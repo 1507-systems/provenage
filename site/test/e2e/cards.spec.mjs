@@ -373,6 +373,16 @@ test.describe('saved choices', () => {
     expect((await store(page)).sel).toBe('alpha-town.city-council');
   });
 
+  test('a stale saved value with nothing usable is listed once, then removed from storage', async ({ page }) => {
+    await go(page);
+    await setStore(page, SEL, 'nowhere-town.all');
+    await page.goto('/index.html');
+    await expect(page.locator('#restore')).toContainText('(not found)');
+    expect((await store(page)).sel).toBeNull();
+    await page.goto('/index.html');
+    await expect(page.locator('#restore')).toBeHidden();
+  });
+
   test('a huge saved value is clipped and does not break the page', async ({ page }) => {
     await go(page);
     await setStore(page, SEL, 'x'.repeat(200000));

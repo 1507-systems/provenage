@@ -562,7 +562,7 @@ function applySelectionText(text, saved = false) {
   }
   box.hidden = box.childElementCount === 0;
   // Well-formed but entirely unusable text (an old index, a typo) must not wipe what was saved.
-  holdSaved = refCount() === 0 && problems.length > 0;
+  holdSaved = !saved && refCount() === 0 && problems.length > 0;
   sync();
 }
 
