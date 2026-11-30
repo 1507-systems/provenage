@@ -90,6 +90,7 @@ footer { margin-top: .5rem; color: var(--muted); font-size: .9rem; }
 .picker-head h2 { min-width: 0; flex: 0 1 auto; }
 .hidetest { display: inline-flex; align-items: center; gap: .4rem; flex: none; min-height: 44px; margin: 0; font-weight: 400; font-size: .95rem; white-space: nowrap; cursor: pointer; }
 .hidetest input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; }
+@media (max-width: 359.98px) { .picker-head h2 { font-size: 1.1rem; } .hidetest { font-size: .875rem; gap: .3rem; } }
 #hidden-sel { margin-top: 0; }
 #groups ul { list-style: none; margin: 0; padding: 0; }
 

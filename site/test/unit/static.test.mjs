@@ -62,10 +62,11 @@ test('page files exist and the Pages workflow uploads only the page files', () =
   for (const m of wf.matchAll(/uses:\s*(\S+)@(\S+)/g)) assert.match(m[2], /^[0-9a-f]{40}$/, `${m[1]} pinned by SHA`);
 });
 
-test('storage: three keys only, no cookies, no network storage APIs', () => {
+test('storage: two keys only, no cookies, no network storage APIs', () => {
   assert.doesNotMatch(app, /document\.cookie|indexedDB|sessionStorage|caches\./);
-  const keys = [...app.matchAll(/const (?:ACK|SEL|HIDE)_KEY = '([^']+)'/g)].map((m) => m[1]);
-  assert.deepEqual(keys, ['provenage.ack', 'provenage.sel', 'provenage.hidetest']);
+  const keys = [...app.matchAll(/const (?:ACK|SEL)_KEY = '([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(keys, ['provenage.ack', 'provenage.sel']);
+  assert.doesNotMatch(app, /provenage\.hidetest/);
 });
 
 test('the no-JavaScript text repeats the full card text word for word (storage paragraph is prefixed)', () => {

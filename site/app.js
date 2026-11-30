@@ -18,7 +18,6 @@ const $ = (id) => document.getElementById(id);
 // the browser. Every access is guarded, because private modes and blocked storage throw.
 const ACK_KEY = 'provenage.ack'; // the notice version that was acknowledged
 const SEL_KEY = 'provenage.sel'; // the current selection, in the same canonical form as the #v1= fragment
-const HIDE_KEY = 'provenage.hidetest'; // "1" when the person chose to hide test places (a display preference only)
 /** Raise when the disclaimer or privacy text changes materially, so the first-visit card shows again. */
 const NOTICE_VERSION = 2;
 const MAX_STORED_CHARS = 4096;
@@ -305,12 +304,8 @@ function applyFilter() {
 }
 
 /** The Hide test data box: shown only when the index has test places. Hiding never changes the selection. */
-function setHideTest(on, save) {
+function setHideTest(on) {
   hideTest = on;
-  if (save && !forgotten) {
-    if (on) storeSet(HIDE_KEY, '1');
-    else storeDel(HIDE_KEY);
-  }
   $('hidetest').checked = on;
   applyFilter();
   updateHiddenNote();
@@ -681,7 +676,6 @@ function wireCards() {
   $('forget').addEventListener('click', () => {
     storeDel(ACK_KEY);
     storeDel(SEL_KEY);
-    storeDel(HIDE_KEY);
     forgotten = true;
     $('forget-msg').textContent = 'Done. This browser no longer remembers your choices or this acknowledgement. Nothing more is saved until you reload the page.';
   });
@@ -738,7 +732,6 @@ async function load() {
   model = built.model;
   showState('ready');
   $('hidetest-row').hidden = !hasTestPlaces();
-  hideTest = storeGet(HIDE_KEY) === '1';
   $('hidetest').checked = hideTest;
   renderGroups();
   restoreFromFragment();
@@ -747,9 +740,9 @@ async function load() {
 
 $('retry').addEventListener('click', load);
 $('reload').addEventListener('click', () => location.reload());
-$('hidetest').addEventListener('change', () => model && setHideTest($('hidetest').checked, true));
+$('hidetest').addEventListener('change', () => model && setHideTest($('hidetest').checked));
 $('hidden-sel-show').addEventListener('click', () => {
-  setHideTest(false, true);
+  setHideTest(false);
   $('hidetest').focus();
 });
 $('filter').addEventListener('input', () => model && applyFilter());

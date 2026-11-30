@@ -514,10 +514,9 @@ test('14 places, about 80 bodies: groups are labelled apart and filtering is usa
 
 // ---- Hide test data ----
 // fixture: alpha-town and cafe-ville are live, beta-county is dev (Test data).
-const HIDE_KEY = 'provenage.hidetest';
 const betaBoxes = (page) => page.locator('details.group', { hasText: 'Beta County' });
 
-test('hide test data [both engines]: default unchecked, hiding, persistence, count and filter', async ({ page }) => {
+test('hide test data [both engines]: default unchecked, hiding, not stored, count and filter', async ({ page }) => {
   await open(page);
   const box = page.getByRole('checkbox', { name: 'Hide test data' });
   await expect(box).toBeVisible();
@@ -531,14 +530,11 @@ test('hide test data [both engines]: default unchecked, hiding, persistence, cou
   await page.fill('#filter', 'beta');
   await expect(page.locator('#count')).toHaveText(/^Showing 0 of \d+ calendars\.$/);
   await page.fill('#filter', '');
-  expect(await page.evaluate((k) => localStorage.getItem(k), HIDE_KEY)).toBe('1');
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /hide/i.test(k)))).toEqual([]);
   await page.reload();
   await expect(page.locator('#picker')).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: 'Hide test data' })).toBeChecked();
-  await expect(betaBoxes(page)).toBeHidden();
-  await page.getByRole('checkbox', { name: 'Hide test data' }).uncheck();
+  await expect(page.getByRole('checkbox', { name: 'Hide test data' })).not.toBeChecked();
   await expect(betaBoxes(page)).toBeVisible();
-  expect(await page.evaluate((k) => localStorage.getItem(k), HIDE_KEY)).toBeNull();
 });
 
 test('hide test data [both engines]: hidden selection stays, line appears, Show unticks', async ({ page }) => {
@@ -562,21 +558,20 @@ test('hide test data: an address with test places still restores them when the b
   await open(page);
   await page.getByLabel(/All meetings in Beta County/).check();
   const hash = await page.evaluate(() => location.hash);
-  await page.evaluate((k) => localStorage.setItem(k, '1'), HIDE_KEY);
-  await page.evaluate(() => localStorage.removeItem('provenage.sel'));
-  await serveIndex(page);
-  await page.goto(`/index.html${hash}`);
-  await page.reload();
-  await expect(page.locator('#picker')).toBeVisible();
+  const address = await page.locator('#address').inputValue();
+  expect(hash).not.toBe('');
+  await page.getByRole('checkbox', { name: 'Hide test data' }).check();
+  await page.evaluate((h) => { location.hash = h; }, hash);
   await expect(page.getByRole('checkbox', { name: 'Hide test data' })).toBeChecked();
   await expect(page.locator('#hidden-sel')).toContainText('hidden test place');
-  await expect(page.locator('#address')).not.toHaveValue('');
+  await expect(page.locator('#address')).toHaveValue(address);
+  await page.getByRole('button', { name: 'Show test places' }).click();
+  await expect(page.getByLabel(/All meetings in Beta County/)).toBeChecked();
 });
 
 test('hide test data: no checkbox when the index has no test places', async ({ page }) => {
   const doc = structuredClone(fixture);
   for (const j of Object.values(doc.jurisdictions)) j.status = 'live';
-  await page.addInitScript((k) => { try { localStorage.setItem(k, '1'); } catch { /* blocked */ } }, HIDE_KEY);
   await open(page, '', doc);
   await expect(page.getByRole('checkbox', { name: 'Hide test data' })).toHaveCount(0);
   await expect(page.locator('#hidetest-row')).toBeHidden();
@@ -607,4 +602,6 @@ test('hide test data: layout holds at 320px', async ({ page }) => {
   const h = await page.locator('#picker-h').boundingBox();
   const l = await page.locator('#hidetest-row').boundingBox();
   expect(Math.abs(h.y - l.y)).toBeLessThan(30);
+  expect(h.height, 'heading does not wrap').toBeLessThan(40);
+  expect(l.x + l.width).toBeLessThanOrEqual(320 - 16 + 1);
 });

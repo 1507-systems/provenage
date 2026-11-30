@@ -33,17 +33,17 @@ links built only from validated slugs, no third-party code.
   it appears in full (Disclaimer card, first-visit card, noscript); the Privacy card has two headed sections, "Your
   preferences" and "Where data is stored and handled" (the first-visit card keeps a short summary under the same
   names). Every Privacy statement was checked against `app.js` and `workers/feeds` (observability off, no `console.*`). Without JavaScript there is no card and nothing is stored.
-* Storage is `localStorage` with exactly three keys, not cookies (a cookie on the host would be sent with every
+* Storage is `localStorage` with exactly two keys, not cookies (a cookie on the host would be sent with every
   request; local storage never leaves the browser): `provenage.ack` (the notice version acknowledged) and
-  `provenage.sel` (the current selection, same canonical form as the `#v1=` fragment) and `provenage.hidetest` (`1` when the Hide test data box is ticked; a display preference only). Raise `NOTICE_VERSION` in
+  `provenage.sel` (the current selection, same canonical form as the `#v1=` fragment). Raise `NOTICE_VERSION` in
   `app.js` when the notice changes materially and the card shows again. Saved choices are validated against the live
   index exactly like a fragment, and a fragment wins. All storage access is guarded; if it throws, the page works and
-  the card simply shows again next time. The Privacy card's "Forget my choices on this device" clears all three keys.
+  the card simply shows again next time. The Privacy card's "Forget my choices on this device" clears both keys.
 
 * Hide test data: a native checkbox on the same line as the "1. Choose meetings" heading (right-aligned, kept on that
   line down to 320 px). It is shown only when the index has places whose status is not `live`. Unticked (the default)
   everything is listed; ticked, every non-live place is removed (`hidden`, so also from the accessibility tree) from the
-  list, the filter results and the "Showing N of M calendars" count. The choice is remembered in `provenage.hidetest`.
+  list, the filter results and the "Showing N of M calendars" count. The choice is not stored: it lasts only for the page visit and the box is unticked again after a reload.
   Hiding never changes the selection: meetings already selected in a hidden place stay selected and in the address, and
   a line under the heading says how many, with a Show button that unticks the box. A `#v1=` address that preselects test
   places still restores them. Note: the Privacy card says two items are kept in this browser; the third key is a
