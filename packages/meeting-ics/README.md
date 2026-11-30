@@ -273,7 +273,8 @@ A `null` target means retired. `build-set` exits 2 unless every alias source and
 bodies), a source is not a current feed or jurisdiction (an alias cannot reuse a live slug), a non-null target is in
 this set, and no target is itself a source (no chains). A body alias cannot name the reserved body `all`. Aliases are
 append-only once published: the publisher refuses to drop or change one (`workers/feeds/README.md`), so keep them in
-the config.
+the config. Body-alias targets must stay current feeds forever, so a jurisdiction that holds them cannot later be
+renamed or retired.
 
 The index written by `build-set` carries these as `jurisdictions` and `aliases`, plus a `mix` block of builder limits
 (`docs/CALENDAR.md`). A config without `short_name`, `status` or `aliases` yields the defaults above and byte-identical
