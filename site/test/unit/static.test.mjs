@@ -68,11 +68,29 @@ test('storage: two keys only, no cookies, no network storage APIs', () => {
   assert.deepEqual(keys, ['provenage.ack', 'provenage.sel']);
 });
 
-test('the no-JavaScript text repeats the card text word for word', () => {
+test('the no-JavaScript text repeats the full card text word for word (storage paragraph is prefixed)', () => {
   const text = (frag) => [...frag.matchAll(/<p>([^<]+)<\/p>/g)].map((m) => m[1]);
   const card = html.slice(html.indexOf('<dialog'), html.indexOf('</dialog>'));
+  const full = card.slice(card.indexOf('<section data-section="disclaimer">'), card.indexOf('<div id="forget-row">'));
   const nojs = html.slice(html.indexOf('<noscript>'), html.indexOf('</noscript>'));
-  const want = text(card);
+  const want = text(full);
   assert.ok(want.length >= 7, 'card has the disclaimer and privacy paragraphs');
-  for (const p of want) assert.ok(nojs.includes(`<p>${p}</p>`), `noscript is missing: ${p.slice(0, 50)}`);
+  for (const p of want) {
+    if (p.startsWith('Two items are kept')) continue; // checked below, with its prefix
+    assert.ok(nojs.includes(`<p>${p}</p>`), `noscript is missing: ${p.slice(0, 50)}`);
+  }
+  const storage = want.find((p) => p.startsWith('Two items are kept'));
+  assert.ok(storage, 'card has the storage paragraph');
+  const lower = storage[0].toLowerCase() + storage.slice(1);
+  assert.match(nojs, new RegExp(`<p>Without JavaScript, nothing is stored in this browser, and this page has no card or button\\. With JavaScript, ${lower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</p>`));
+});
+
+test('the first-visit summary is brief, accurate and points at the full text', () => {
+  const card = html.slice(html.indexOf('<dialog'), html.indexOf('</dialog>'));
+  const s = card.slice(card.indexOf('data-section="first-summary"'), card.indexOf('data-section="disclaimer"'));
+  const words = [...s.matchAll(/<p>([^<]+)<\/p>/g)].map((m) => m[1]).join(' ').split(/\s+/).length;
+  assert.ok(words <= 130, `summary has ${words} words`);
+  for (const phrase of ['not affiliated', 'check the official notice', 'early preview', 'Longmont', 'XX', 'No accounts, no tracking and no cookies', 'Two items are kept', 'this browser only', 'is stored on a server', 'Disclaimer and Privacy links']) {
+    assert.ok(s.includes(phrase) || s.toLowerCase().includes(phrase.toLowerCase()), `summary lacks: ${phrase}`);
+  }
 });

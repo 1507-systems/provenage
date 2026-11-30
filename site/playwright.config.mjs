@@ -12,7 +12,7 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
     // WebKit is the only engine on iOS and differs on focus scrolling, so it runs the focus tests too.
-    { name: 'webkit', use: { browserName: 'webkit' }, grep: /SC 2\.4\.11/ },
+    { name: 'webkit', use: { browserName: 'webkit' }, grep: /SC 2\.4\.11|\[both engines\]/ },
   ],
   webServer: {
     command: 'node test/serve.mjs',
