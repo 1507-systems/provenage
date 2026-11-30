@@ -1,4 +1,4 @@
-"""Document size labels: "Packet (PDF, 99 MB): <url>". All data is synthetic."""
+"""Document size labels: "Packet download (99 MB): <url>". All data is synthetic."""
 import contextlib
 import io
 import json
@@ -21,7 +21,7 @@ STAMP = "2026-11-24T12:00:00Z"
 
 
 def desc(data, uid="t-1@example.org"):
-    """The DESCRIPTION as a client shows it (TEXT escapes undone: the comma in "(PDF, 99 MB)" is written "\\,")."""
+    """The DESCRIPTION as a client shows it (TEXT escapes undone: the comma in "(PDF, 120 KB)" is written "\\,")."""
     return unescape_text(parse_ics(data).event(uid).get("DESCRIPTION"))
 
 
@@ -50,6 +50,7 @@ class Format(unittest.TestCase):
 
     def test_suffix(self):
         self.assertEqual(label_suffix({"size_bytes": 98655037, "media_type": "application/pdf"}), " (PDF, 99 MB)")
+        self.assertEqual(label_suffix({"size_bytes": 98655037, "media_type": "application/pdf"}, "packet"), " (99 MB)")
         self.assertEqual(label_suffix({"size_bytes": 1473145}), " (1.5 MB)")
         self.assertEqual(label_suffix({"size_bytes": 1473145, "media_type": "application/zip"}), " (1.5 MB)")
         self.assertEqual(label_suffix({"media_type": "application/pdf"}), "")
@@ -62,19 +63,19 @@ class Render(unittest.TestCase):
         d = build([record({"packet": {"size_bytes": 98655037, "media_type": "application/pdf"}})], OPTS, Ledger())
         self.assertEqual(desc(d).split("\n"), ["Meeting page: https://demo.example/m/1",
                                                "Agenda: https://demo.example/a/1",
-                                               "Packet (PDF, 99 MB): " + PKT])
+                                               "Packet download (99 MB): " + PKT])
 
     def test_unknown_type_and_no_type(self):
         for mt in (None, "application/zip"):
             info = {"size_bytes": 1473145}
             if mt:
                 info["media_type"] = mt
-            self.assertIn("Packet (1.5 MB): " + PKT, desc(build([record({"packet": info})], OPTS, Ledger())))
+            self.assertIn("Packet download (1.5 MB): " + PKT, desc(build([record({"packet": info})], OPTS, Ledger())))
 
     def test_only_packets_by_default(self):
         info = {"packet": {"size_bytes": 5000000}, "agenda": {"size_bytes": 5000000}}
         d = desc(build([record(info)], OPTS, Ledger()))
-        self.assertIn("Packet (5.0 MB): ", d)
+        self.assertIn("Packet download (5.0 MB): ", d)
         self.assertIn("Agenda: https://demo.example/a/1", d)
 
     def test_option_selects_kinds(self):
@@ -82,7 +83,7 @@ class Render(unittest.TestCase):
         o = BuildOptions.from_dict({"uid_domain": "example.org", "size_label_kinds": ["agenda", "packet"]})
         d = desc(build([record(info)], o, Ledger()))
         self.assertIn("Agenda (PDF, 120 KB): ", d)
-        self.assertIn("Packet (5.0 MB): ", d)
+        self.assertIn("Packet download (5.0 MB): ", d)
         o = BuildOptions.from_dict({"uid_domain": "example.org", "size_label_kinds": []})
         self.assertNotIn("(", desc(build([record(info)], o, Ledger())))
 
@@ -94,7 +95,7 @@ class Render(unittest.TestCase):
     def test_size_without_link_is_not_rendered_and_rejected(self):
         with self.assertRaises(RecordError) as cm:
             build([record({"minutes": {"size_bytes": 10}})], OPTS, Ledger())
-        self.assertEqual(cm.exception.path, "[0].link_info.minutes")
+        self.assertEqual(cm.exception.path, "[0].links.minutes")
 
     def test_no_size_is_byte_identical(self):
         plain = build([record()], OPTS, Ledger())
@@ -131,12 +132,16 @@ class Sequence(unittest.TestCase):
         self.assertEqual(self.run_build(led, {"packet": {"size_bytes": 98655100}}), [])
         # a different rendered size bumps
         self.assertEqual(self.run_build(led, {"packet": {"size_bytes": 12000000}}), [uid])
-        # the type shows, so it bumps too
+        # the type is not shown for a packet, so it never bumps
         self.assertEqual(self.run_build(led, {"packet": {"size_bytes": 12000000, "media_type": "application/pdf"}}),
-                         [uid])
+                         [])
         # data for a kind that is not labelled never bumps
         self.assertEqual(self.run_build(led, {"packet": {"size_bytes": 12000000, "media_type": "application/pdf"},
                                               "agenda": {"size_bytes": 7}}), [])
+        # but it does for a kind that shows it
+        o = BuildOptions.from_dict({"uid_domain": "example.org", "size_label_kinds": ["packet", "agenda"]})
+        self.assertEqual(self.run_build(led, {"agenda": {"size_bytes": 7}}, o), [uid])
+        self.assertEqual(self.run_build(led, {"agenda": {"size_bytes": 7, "media_type": "application/pdf"}}, o), [uid])
 
     def test_no_size_hashes_as_before(self):
         a, b = Ledger(), Ledger()
@@ -162,7 +167,7 @@ class Feedset(unittest.TestCase):
             opts, names, meta = load_set_meta(cfg)
             fs = build_feedset(recs, opts, Ledger(), names, meta)
             text = unescape_text(fs.feeds[0].data.decode("utf-8").replace("\r\n ", ""))
-            self.assertIn("Packet (PDF, 99 MB): " + PKT, text)
+            self.assertIn("Packet download (99 MB): " + PKT, text)
             self.assertEqual("Agenda (120 KB): " in text, want_agenda)
 
     def test_not_a_per_jurisdiction_override(self):
@@ -195,9 +200,9 @@ class Validate(unittest.TestCase):
     def test_errors(self):
         self.err({"packet": {"size_bytes": -1}}, "[0].link_info.packet.size_bytes", "between 0 and")
         self.err({"packet": {"size_bytes": 10 ** 12 + 1}}, "[0].link_info.packet.size_bytes", "between 0 and")
-        self.err({"packet": {"size_bytes": 1.5}}, "[0].link_info.packet.size_bytes", "integer")
-        self.err({"packet": {"size_bytes": "99"}}, "[0].link_info.packet.size_bytes", "integer")
-        self.err({"packet": {"size_bytes": True}}, "[0].link_info.packet.size_bytes", "integer")
+        self.err({"packet": {"size_bytes": 1.5}}, "[0].link_info.packet.size_bytes", "digits only")
+        self.err({"packet": {"size_bytes": "99"}}, "[0].link_info.packet.size_bytes", "digits only")
+        self.err({"packet": {"size_bytes": True}}, "[0].link_info.packet.size_bytes", "digits only")
         self.err({"packet": {"media_type": "pdf"}}, "[0].link_info.packet.media_type", "media type")
         self.err({"packet": {"media_type": 5}}, "[0].link_info.packet.media_type", "string")
         self.err({"packet": {"media_type": "a/b" + "c" * 130}}, "[0].link_info.packet.media_type", "media type")
@@ -205,7 +210,7 @@ class Validate(unittest.TestCase):
         self.err({"transcript": {"size_bytes": 5}}, "[0].link_info.transcript", "unknown link")
         self.err({"packet": 5}, "[0].link_info.packet", "object or null")
         self.err("x", "[0].link_info", "object or null")
-        self.err({"minutes": {"size_bytes": 5}}, "[0].link_info.minutes", "needs the minutes link")
+        self.err({"minutes": {"size_bytes": 5}}, "[0].links.minutes", "must be set: link_info.minutes")
 
     def test_json_cli_exit_code(self):
         tmp = tempfile.mkdtemp()
@@ -243,7 +248,7 @@ class Csv(unittest.TestCase):
     def test_read_and_render(self):
         r = convert(csv_row("98655037", "application/pdf"))[0]
         self.assertEqual(r.link_info, {"packet": {"size_bytes": 98655037, "media_type": "application/pdf"}})
-        self.assertIn("Packet (PDF, 99 MB): " + PKT, desc(build([r], BuildOptions(uid_domain="example.org"),
+        self.assertIn("Packet download (99 MB): " + PKT, desc(build([r], BuildOptions(uid_domain="example.org"),
                                                                 Ledger()), "demo-m1@example.org"))
 
     def test_blank_cells_and_missing_columns(self):
@@ -264,7 +269,7 @@ class Csv(unittest.TestCase):
         self.assertEqual(cm.exception.path, "row 2.packet_media_type")
         with self.assertRaises(RecordError) as cm:
             convert(csv_row("5", "", packet=""))
-        self.assertEqual(cm.exception.path, "row 2.packet_size_bytes")
+        self.assertEqual(cm.exception.path, "row 2.packet_url")
         self.assertIn("packet_url", cm.exception.message)
 
     def test_unknown_column_still_rejected(self):

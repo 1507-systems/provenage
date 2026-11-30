@@ -67,8 +67,8 @@ Adding or removing a document changes the document set and bumps SEQUENCE.
 
 A linked document may also carry an optional size in bytes and media type (`link_info` in the builder input,
 accepted for every kind). The size is shown in the event DESCRIPTION for the kinds the builder is configured to
-label (packets by default), for example `Packet (PDF, 99 MB)`. The label is part of the change hash only while it
-is shown, so a size change that alters the shown text bumps SEQUENCE and nothing else does.
+label (packets by default), for example `Packet download (99 MB)`. The size suffix is part of the change hash only while
+it is shown, so a size change that alters the shown text bumps SEQUENCE, and nothing that is not shown does.
 
 ## Agenda hierarchy
 
