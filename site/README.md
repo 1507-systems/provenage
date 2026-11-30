@@ -18,7 +18,10 @@ links built only from validated slugs, no third-party code.
   line (the bar already says how many; the region keeps its name through `aria-label`). On wider screens the panel
   is ordinary page content, always open, and keeps its "2. Your calendar address" heading.
 * The early-preview note is a compact strip at the very top of the page, above the h1, so screenshots look like the
-  product. The "This address is for testing and may stop working." warning appears in that same strip (a polite
+  product. It says the real meetings so far are unofficial samples for Longmont, Louisville and Lafayette, CO (state
+  codes are always two letters, never spelled out), and that places in state XX are made-up test data. The same
+  sentence appears in the first-visit card, the Disclaimer card and the no-JavaScript text; change them together.
+  The "This address is for testing and may stop working." warning appears in that same strip (a polite
   `role="status"` region) while the selection includes test data (`status: dev` places), and the pinned bar adds
   "· test" to its status (for example "4 calendars selected · test").
 * The footer is one line down to 320 px: a short notice ("Unofficial calendar" on phones, the full short notice on

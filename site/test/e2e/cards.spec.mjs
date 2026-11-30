@@ -271,7 +271,8 @@ test.describe('Disclaimer and Privacy links', () => {
     await page.locator('footer').getByRole('button', { name: 'Disclaimer' }).click();
     await expect(card(page)).toContainText('Unofficial: This is not an official government calendar and is not affiliated with any government entity. Meeting times can change; all data is provided on a best effort basis, we recommend checking the official notice before attending.');
     await expect(card(page)).toContainText('Early preview');
-    await expect(card(page)).toContainText('Longmont, Colorado');
+    await expect(card(page)).toContainText('Longmont, Louisville and Lafayette, CO');
+    expect(await card(page).innerText()).not.toContain('Colorado');
     expect(await card(page).innerText()).not.toContain('GitHub Pages');
   });
 

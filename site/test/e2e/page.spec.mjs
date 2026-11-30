@@ -415,7 +415,7 @@ test('early-preview strip is visible, plain text, and readable at 320 px in ligh
     await open(page);
     const n = page.locator('.strip-preview');
     await expect(n).toBeVisible();
-    await expect(n).toContainText('Early preview. The only real meetings here so far are an unofficial sample for Longmont, Colorado. Places in state XX are made-up test data for trying the builder.');
+    await expect(n).toContainText('Early preview. The real meetings so far are unofficial samples for Longmont, Louisville and Lafayette, CO. Places in state XX are made-up test data for trying the builder.');
     expect(await n.locator('button, a, input').count()).toBe(0);
     await expectNoOverflow(page);
     expect((await axe(page)).violations).toEqual([]);
