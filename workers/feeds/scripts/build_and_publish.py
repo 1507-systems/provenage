@@ -220,7 +220,23 @@ def alias_problems(prev, new) -> List[str]:
     # into a jurisdiction the NEW index marks dev (new or existing) does not count: that would let two ordinary
     # publishes (alias into dev, then drop the dev bodies) defeat the guard. A null alias is an explicit retirement.
     new_dev = {j for j, v in n_jur.items() if v.get("status") == "dev"}
-    jur_targets = {t for t in n_al["jurisdictions"].values() if t is not None}
+    jur_sources = {}  # target jurisdiction -> sources that alias to it
+    for s, t in n_al["jurisdictions"].items():
+        if t is not None:
+            jur_sources.setdefault(t, []).append(s)
+    p_keys = {f["key"] for f in prev["feeds"]}
+    # A NEW body alias "<s>/<b>" whose <s> is a jurisdiction alias source shadows that jurisdiction alias for <s>.<b>.
+    # If <s>.<b> already resolved to a promised feed, the new body alias must send it where that feed now lives.
+    for src in sorted(set(n_al["bodies"]) - set(p_al["bodies"])):
+        sj, sb = src.split("/")
+        t = p_al["jurisdictions"].get(sj)
+        if t is None or t in dev or "calendar/%s/%s.ics" % (t, sb) not in p_keys:
+            continue
+        old = "%s/%s" % (t, sb)
+        now = old if "calendar/%s.ics" % old in new_keys else _alias_target(t, sb, n_al)[1]
+        if n_al["bodies"][src] is not None and n_al["bodies"][src] != now:
+            problems.append("body alias %s re-points an issued address from %s to %s (permanence)"
+                            % (src, now, n_al["bodies"][src]))
     for f in sorted(prev["feeds"], key=lambda e: e["key"]):
         k = f["key"]
         if k in new_keys:
@@ -238,7 +254,7 @@ def alias_problems(prev, new) -> List[str]:
             problems.append("feed %s disappeared without an alias" % k)  # no alias, or it points at nothing
         elif target.split("/")[0] in new_dev:
             problems.append("feed %s aliased into dev jurisdiction %s (permanence)" % (k, target.split("/")[0]))
-        elif j in jur_targets:
+        elif [s for s in jur_sources.get(j, ()) if "%s/%s" % (s, b) not in n_al["bodies"]]:
             # An issued address through a jurisdiction alias (other -> j) resolves by one step to this key, and the
             # Worker does not apply body aliases after a jurisdiction alias, so it would be lost.
             problems.append("feed %s moved, but jurisdiction %s is the target of a jurisdiction alias "

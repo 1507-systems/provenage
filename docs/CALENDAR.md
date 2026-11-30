@@ -200,7 +200,10 @@ overridable only by an explicit `--force`, which prints each reason as a warning
   a `dev` jurisdiction (new or existing) does not count, since that feed could then be dropped without a warning;
 - a non-`dev` jurisdiction cannot be switched to `dev`;
 - a feed cannot be moved by an alias out of a jurisdiction that other jurisdiction aliases point at, because the Worker
-  applies a jurisdiction alias in one step and would not follow the body alias.
+  applies a jurisdiction alias in one step and would not follow the body alias. This is fixed by adding a body alias
+  `<source>/<b>` with the same target for each jurisdiction alias source;
+- a new body alias cannot re-point an address that already resolved to a promised feed (for example through a
+  jurisdiction alias) to a different feed; a `null` alias remains an explicit retirement.
 
 Marking a live jurisdiction `dev` is a maintainer decision that withdraws this promise for it; it is not done for a
 jurisdiction with issued addresses. `--force` is the maintainer override for all of the above, so the promise is
