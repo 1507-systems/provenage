@@ -43,7 +43,7 @@
     <p>While you choose, your choices stay in your browser. They are kept in this page's address after the # (your browser does not send that part to anyone) and in this browser's local storage. This page never sends your choices over the network by itself.</p>
     <p>A calendar address works differently. Your choices are written into the address itself. Each time your calendar app checks that address for updates, it sends the whole address to our server at api.1507.systems. Our server reads the address, builds your calendar from the published meeting calendars, and sends it back. It does not save your choices.</p>
     <p>The address has no account, name or ID in it. Anyone who picks the same meetings gets the same address. But anyone who has your address can see which calendars it includes.</p>
-    <p>If you add the address to Google Calendar, Outlook or iCloud (including with the buttons on this page), that company fetches it for you and keeps the address as part of your subscription. Your calendar app or service may also keep a copy of the calendar for up to 5 minutes before it checks again.</p>
+    <p>If you add the address to Google Calendar, Outlook or iCloud (including with the buttons on this page), that company fetches it for you and keeps the address as part of your subscription. Your calendar app or service keeps a copy of the calendar between checks, and a web cache along the way may reuse a copy for up to 5 minutes.</p>
     <p>Our server runs on Cloudflare's network, and this page is hosted by GitHub Pages. Like any web host, they handle ordinary request data, such as IP addresses and the web addresses requested, and they may keep some of it in their own records. Our code cannot control that. To stop abuse, our server counts requests from each IP address for one minute. That count does not include your calendar address.</p>
   </section>
 </noscript>
@@ -129,10 +129,10 @@
     <p>Unofficial: This is not an official government calendar and is not affiliated with any government entity. Meeting times can change; all data is provided on a best effort basis, we recommend checking the official notice before attending.</p>
     <p>This is an early preview. The only real meetings are an unofficial sample for Longmont, Colorado; places in state XX are made-up test data.</p>
     <h3>Your preferences</h3>
-    <p>Two items are kept in this browser only: that you acknowledged this notice, and your current selection.</p>
+    <p>Two items are kept in this browser only: that you acknowledged this notice, and your selection.</p>
     <h3>Where data is stored and handled</h3>
     <p>No accounts, no tracking and no cookies. Your choices are in the calendar address, so our server reads them each time your calendar app checks for updates, but does not save them.</p>
-    <p>The full Disclaimer and Privacy text is behind the Disclaimer and Privacy links on this page, once you have acknowledged.</p>
+    <p>Full texts: the Disclaimer and Privacy links, after you acknowledge.</p>
   </section>
   <section data-section="disclaimer">
     <h3>Disclaimer</h3>
@@ -151,7 +151,7 @@
     <p>While you choose, your choices stay in your browser. They are kept in this page's address after the # (your browser does not send that part to anyone) and in this browser's local storage. This page never sends your choices over the network by itself.</p>
     <p>A calendar address works differently. Your choices are written into the address itself. Each time your calendar app checks that address for updates, it sends the whole address to our server at api.1507.systems. Our server reads the address, builds your calendar from the published meeting calendars, and sends it back. It does not save your choices.</p>
     <p>The address has no account, name or ID in it. Anyone who picks the same meetings gets the same address. But anyone who has your address can see which calendars it includes.</p>
-    <p>If you add the address to Google Calendar, Outlook or iCloud (including with the buttons on this page), that company fetches it for you and keeps the address as part of your subscription. Your calendar app or service may also keep a copy of the calendar for up to 5 minutes before it checks again.</p>
+    <p>If you add the address to Google Calendar, Outlook or iCloud (including with the buttons on this page), that company fetches it for you and keeps the address as part of your subscription. Your calendar app or service keeps a copy of the calendar between checks, and a web cache along the way may reuse a copy for up to 5 minutes.</p>
     <p>Our server runs on Cloudflare's network, and this page is hosted by GitHub Pages. Like any web host, they handle ordinary request data, such as IP addresses and the web addresses requested, and they may keep some of it in their own records. Our code cannot control that. To stop abuse, our server counts requests from each IP address for one minute. That count does not include your calendar address.</p>
   </section>
   </div>
