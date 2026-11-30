@@ -192,11 +192,26 @@ order. A change to anything frozen is a `v2` served beside `v1`.
 ### Permanence
 
 Issued `/mix/v1/` addresses keep working for as long as Provenage serves feeds. The publisher refuses (exit 4,
-overridable only by an explicit `--force`) changes that would break one: an alias, once recorded, is never removed or
-changed, a feed in a non-`dev` jurisdiction cannot disappear from the index unless an alias covers it, and a live jurisdiction cannot be switched to `dev` without that same explicit override. Marking a live jurisdiction `dev` is a maintainer decision that withdraws this promise for it; it is not done for a jurisdiction with issued addresses.
+overridable only by an explicit `--force`, which prints each reason as a warning) changes that would break one:
 
-Exemption: a jurisdiction with `status: "dev"` (test data, such as a slug kept only for demonstration) carries no
-promise. Its feeds may be removed or replaced with different data by the publisher (removing a whole one needs a confirmed `--force` run), and the builder page labels them "Test data". Do not rely on an address that names one. Fictional `xx` places are test data for the same reason.
+- an alias, once recorded, is never removed or changed;
+- a feed in a non-`dev` jurisdiction cannot disappear from the index unless an alias covers it, and an alias covers it
+  only if it is a retirement (`null`) or its target feed is published in a jurisdiction that is not `dev`. An alias into
+  a `dev` jurisdiction (new or existing) does not count, since that feed could then be dropped without a warning;
+- a non-`dev` jurisdiction cannot be switched to `dev`;
+- a feed cannot be moved by an alias out of a jurisdiction that other jurisdiction aliases point at, because the Worker
+  applies a jurisdiction alias in one step and would not follow the body alias.
+
+Marking a live jurisdiction `dev` is a maintainer decision that withdraws this promise for it; it is not done for a
+jurisdiction with issued addresses. `--force` is the maintainer override for all of the above, so the promise is
+"no change that the publisher accepts without an explicit override", not an absolute one.
+
+Exemption: a jurisdiction that the previous published index marks `status: "dev"` (test data, such as a slug kept only for
+demonstration) carries no promise. Its feeds may be renamed, replaced or removed by the publisher, and the builder page
+labels them "Test data". Do not rely on an address that names one. Fictional `xx` places are test data for the same
+reason. Removing a whole dev jurisdiction (for example `demo-town`) still trips the shrink guard (`jurisdiction <j>
+disappeared`, plus the 50% checks when they apply): run the publisher with `--dry-run`, confirm the plan, then publish
+once with `--force`.
 
 ### Privacy
 

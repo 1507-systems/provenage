@@ -178,16 +178,17 @@ def _aliases_of(index):
     return {k: a.get(k) or {} for k in ("bodies", "jurisdictions")}
 
 
-def _covered(j, b, n_al, new_keys):
-    """Follow the Worker's resolution order (5.3): is a vanished feed j/b retired or moved to a feed still published?"""
+def _alias_target(j, b, n_al):
+    """Follow the Worker's resolution order (5.3) for a vanished feed j/b. Returns (found, target): found is False when
+    no alias applies; target is None for a retirement (null alias), else the "<jurisdiction>/<body>" it resolves to."""
     # 5.3 step 2: a body alias wins (null = retired; the builder guarantees a non-null target is a current feed)
     if b != "all" and "%s/%s" % (j, b) in n_al["bodies"]:
-        return True
-    # 5.3 steps 1-2: otherwise the jurisdiction alias applies; null = retired, else the moved key must exist
+        return True, n_al["bodies"]["%s/%s" % (j, b)]
+    # 5.3 steps 1-2: otherwise the jurisdiction alias applies (null = retired)
     if j in n_al["jurisdictions"]:
         t = n_al["jurisdictions"][j]
-        return t is None or "calendar/%s/%s.ics" % (t, b) in new_keys
-    return False
+        return True, None if t is None else "%s/%s" % (t, b)
+    return False, None
 
 
 def alias_problems(prev, new) -> List[str]:
@@ -215,6 +216,11 @@ def alias_problems(prev, new) -> List[str]:
                 j in p_jur or any(f["key"].startswith("calendar/%s/" % j) for f in prev["feeds"])):
             problems.append("jurisdiction %s status changed from live to dev (permanence)" % j)
     new_keys = {f["key"] for f in new["feeds"]}
+    # A move only keeps an issued address working if the feed lands somewhere that is itself promised, so an alias
+    # into a jurisdiction the NEW index marks dev (new or existing) does not count: that would let two ordinary
+    # publishes (alias into dev, then drop the dev bodies) defeat the guard. A null alias is an explicit retirement.
+    new_dev = {j for j, v in n_jur.items() if v.get("status") == "dev"}
+    jur_targets = {t for t in n_al["jurisdictions"].values() if t is not None}
     for f in sorted(prev["feeds"], key=lambda e: e["key"]):
         k = f["key"]
         if k in new_keys:
@@ -225,9 +231,18 @@ def alias_problems(prev, new) -> List[str]:
         j, b = k.split("/")[1], k.split("/")[2][:-4]
         if j in dev:
             continue
-        if _covered(j, b, n_al, new_keys):
+        found, target = _alias_target(j, b, n_al)
+        if target is None and found:
             continue
-        problems.append("feed %s disappeared without an alias" % k)
+        if not found or "calendar/%s.ics" % target not in new_keys:
+            problems.append("feed %s disappeared without an alias" % k)  # no alias, or it points at nothing
+        elif target.split("/")[0] in new_dev:
+            problems.append("feed %s aliased into dev jurisdiction %s (permanence)" % (k, target.split("/")[0]))
+        elif j in jur_targets:
+            # An issued address through a jurisdiction alias (other -> j) resolves by one step to this key, and the
+            # Worker does not apply body aliases after a jurisdiction alias, so it would be lost.
+            problems.append("feed %s moved, but jurisdiction %s is the target of a jurisdiction alias "
+                            "(addresses through it would lose the feed)" % (k, j))
     return problems
 
 
