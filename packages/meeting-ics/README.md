@@ -253,7 +253,32 @@ sorted by date, start time and UID, so the output does not depend on input order
 
 `--config` takes the usual build options and must set `uid_domain`; it may also set
 `"jurisdictions": {"demo-town": {"name": "Demo Town"}}`, which gives the feed titles `Demo Town: <body name>` and
-`Demo Town: All meetings` (the slug is used when no name is given). `calendar_name` is not allowed. `--adapter` and
+`Demo Town: All meetings` (the slug is used when no name is given). Use `<place>-<2-letter state>` slugs for real
+places (`longmont-co`); fictional test places use `xx` (`alder-falls-xx`).
+
+Each `jurisdictions.<slug>` entry also takes (all optional, besides the required `name`):
+
+- `short_name`: a single line of at most 40 characters, used by the `/mix/v1/` place prefix and merged calendar names.
+  It defaults to `name`; if `name` is longer than 40 characters and no `short_name` is given, `build-set` exits 2.
+- `status`: `live` (default) or `dev`. `dev` marks test data that carries no permanence promise (see
+  `docs/CALENDAR.md`); anything else is an error.
+
+A top-level `aliases` object records renamed or retired slugs so addresses issued earlier keep working:
+
+    "aliases": {"bodies": {"longmont-co/planning-commission": "longmont-co/planning-and-zoning-commission",
+                           "longmont-co/old-task-force": null},
+                "jurisdictions": {"old-town-co": "new-town-co"}}
+
+A `null` target means retired. `build-set` exits 2 unless every alias source and target is a slug (`<j>/<b>` for
+bodies), a source is not a current feed or jurisdiction (an alias cannot reuse a live slug), a non-null target is in
+this set, and no target is itself a source (no chains). A body alias cannot name the reserved body `all`. Aliases are
+append-only once published: the publisher refuses to drop or change one (`workers/feeds/README.md`), so keep them in
+the config. Body-alias targets must stay current feeds forever, so a jurisdiction that holds them cannot later be
+renamed or retired.
+
+The index written by `build-set` carries these as `jurisdictions` and `aliases`, plus a `mix` block of builder limits
+(`docs/CALENDAR.md`). A config without `short_name`, `status` or `aliases` yields the defaults above and byte-identical
+feeds. `calendar_name` is not allowed. `--adapter` and
 `--uid-namespace` work as for `build`. One ledger covers the whole set, so a meeting has the same UID and SEQUENCE in
 its body feed and in `all.ics`; subscribing to both shows each meeting twice. Every built feed is run through
 `check-feed` before anything is written; `out/calendar` must be empty unless you pass `--overwrite`, and the ledger
@@ -269,12 +294,12 @@ Each `jurisdictions.<slug>` entry may carry, besides `name`, `short_name` and `s
 | `uid_namespace` | Replaces the `uid_namespace` of its records (the adapter's `--uid-namespace`). UIDs become `<uid_namespace>-<record_id>@<uid_domain>`. Letters, digits and `. _ -`, max 128. |
 | `prodid` | The `PRODID` of its feeds. |
 | `calendar_description` | `X-WR-CALDESC` of its feeds; `null` removes the set-wide description. |
-| `default_duration`, `default_duration_hours`, `default_duration_minutes` | Default meeting length (same forms as the set-wide key; give only one). |
+| `default_duration`, `default_duration_hours`, `default_duration_minutes` | Default meeting length (same forms as the set-wide key; give only one). The override replaces the whole set-wide default: `default_duration_minutes: 90` means 90 minutes in total, not 90 minutes added to a set-wide hours value. |
 | `end_rules` | End-time rules, replacing (not extending) the set-wide list. |
 
 A key that is absent keeps the set-wide value, so a config without these keys builds byte-identical feeds. Time zones
 are per record (the CSV `timezone` column), so they need no override. `x_prefix`, `uid_domain`, `method`,
-`refresh_interval` and `detail` stay set-wide. An override for a slug that has no records in the input is an error
+`refresh_interval` and `detail` stay set-wide. An override (or a `uid_namespace`) for a jurisdiction slug that has no records in the input is a hard error, not ignored
 (it is probably a typo). Because the namespace is part of every UID, changing it re-issues every event of that
 jurisdiction: set it once, to the value already in use if the jurisdiction is already published.
 
@@ -292,7 +317,7 @@ jurisdictions (`UID collision across jurisdictions`), since the `/mix/v1` merge 
 only `load_set_meta`.
 
 Repeat `--input` (`build-set` and `validate`) to read several files, for example one CSV per jurisdiction; records are
-concatenated in the order given, problems are prefixed with the file name, and the same `--adapter`,
+concatenated in the order given, problems found while reading each file are prefixed with that file name (only when more than one `--input` is given; problems found later, when all records are validated together, such as a duplicate UID across files, are not prefixed), and the same `--adapter`,
 `--uid-namespace` and `--retrieved-at` apply to every file (use the per-jurisdiction `uid_namespace` to separate
 them; `validate --config set.json` applies those namespaces, so it accepts exactly what `build-set` accepts). The publisher script takes `--input` once and `--more-input FILE` any number of times.
 

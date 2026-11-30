@@ -323,6 +323,143 @@ class AliasGuards(Base):
         self.assertEqual(code, 4)
         self.assertIn("gamma.ics disappeared without an alias", err)
 
+    def test_live_to_dev_flip_refused_then_forced(self):
+        # Without this guard, flip (publish 1) then drop bodies (publish 2) both pass with no --force.
+        self.seed_live()
+        self.cfg({"demo-town": {"name": "Demo Town", "status": "dev"}})
+        code, _, err = self.go(self.args(self.recs(["alpha", "beta", "gamma"])))
+        self.assertEqual(code, 4)
+        self.assertIn("refused: jurisdiction demo-town status changed from live to dev (permanence)", err)
+        code, out, _ = self.go(self.args(self.recs(["alpha", "beta", "gamma"]), force=True))
+        self.assertEqual(code, 0)
+        self.assertIn("WARNING (forced): jurisdiction demo-town status changed from live to dev (permanence)", out)
+
+    def test_new_dev_jurisdiction_and_dev_rerun_not_a_flip(self):
+        self.cfg({"demo-town": {"name": "Demo Town", "status": "dev"}})
+        self.assertEqual(self.go(self.args(self.recs(["alpha"])))[0], 0)
+        self.cfg({"demo-town": {"name": "Demo Town", "status": "dev"}, "other": {"name": "Other", "status": "dev"}})
+        recs = self.recs(["alpha"]) + self.recs(["x"], j="other")
+        self.assertEqual(self.go(self.args(recs))[0], 0)
+
+    def _into_dev(self, aliases, new_dev_existing=False):
+        """Reviewer scenario: live demo-town with alpha/beta/gamma, then alias it into a dev one."""
+        self.seed_live()
+        jur = {"sandbox": {"name": "Sandbox", "status": "dev"}}
+        if new_dev_existing:  # sandbox already exists as dev next to the live demo-town
+            self.cfg({"demo-town": {"name": "Demo Town"}, **jur})
+            recs = self.recs(["alpha", "beta", "gamma"]) + self.recs(["alpha", "beta", "gamma"], j="sandbox")
+            self.assertEqual(self.go(self.args(recs))[0], 0)
+        self.cfg({**jur, **({"demo-town": {"name": "Demo Town"}} if new_dev_existing else {})}, aliases=aliases)
+        return self.recs(["alpha", "beta", "gamma"], j="sandbox")
+
+    def _refused_then_forced(self, recs, text):
+        code, _, err = self.go(self.args(recs))
+        self.assertEqual(code, 4)
+        self.assertIn("refused: " + text, err)
+        self.assertEqual(self.store.puts, [])
+        code, out, _ = self.go(self.args(recs, force=True))
+        self.assertEqual(code, 0)
+        self.assertIn("WARNING (forced): " + text, out)
+
+    def test_jurisdiction_alias_into_new_dev_jurisdiction_refused_then_forced(self):
+        recs = self._into_dev({"jurisdictions": {"demo-town": "sandbox"}})
+        for b in ("alpha", "beta", "gamma"):
+            code, _, err = self.go(self.args(recs))
+            self.assertEqual(code, 4)
+            self.assertIn("feed calendar/demo-town/%s.ics aliased into dev jurisdiction sandbox (permanence)" % b, err)
+        self._refused_then_forced(recs, "feed calendar/demo-town/alpha.ics aliased into dev jurisdiction sandbox "
+                                        "(permanence)")
+
+    def test_body_alias_into_existing_dev_jurisdiction_refused_then_forced(self):
+        # demo-town stays live and keeps alpha and beta; only gamma moves, by a body alias, into the dev sandbox
+        self.seed_live()
+        self.cfg({"demo-town": {"name": "Demo Town"}, "sandbox": {"name": "Sandbox", "status": "dev"}})
+        recs = self.recs(["alpha", "beta"]) + self.recs(["gamma"], j="sandbox")
+        self.assertEqual(self.go(self.args(recs))[0], 4)  # not yet aliased: plain refusal
+        self.cfg({"demo-town": {"name": "Demo Town"}, "sandbox": {"name": "Sandbox", "status": "dev"}},
+                 aliases={"bodies": {"demo-town/gamma": "sandbox/gamma"}})
+        self._refused_then_forced(recs, "feed calendar/demo-town/gamma.ics aliased into dev jurisdiction sandbox "
+                                        "(permanence)")
+
+    def test_alias_into_existing_dev_jurisdiction_via_jurisdiction_alias_refused(self):
+        recs = self._into_dev({"jurisdictions": {"demo-town": "sandbox"}}, new_dev_existing=True)
+        # demo-town is gone from the set here, replaced by the alias into the existing dev sandbox
+        self.cfg({"sandbox": {"name": "Sandbox", "status": "dev"}}, aliases={"jurisdictions": {"demo-town": "sandbox"}})
+        self.assertEqual(self.go(self.args(recs))[0], 4)
+
+    def test_alias_into_live_jurisdiction_still_covers(self):
+        self.seed_live()
+        self.cfg({"sandbox": {"name": "Sandbox"}}, aliases={"jurisdictions": {"demo-town": "sandbox"}})
+        code, _, err = self.go(self.args(self.recs(["alpha", "beta", "gamma"], j="sandbox")))
+        self.assertEqual(code, 0, err)
+
+    def test_moving_feed_under_a_jurisdiction_alias_target_refused(self):
+        # old-town -> new-town is in force; renaming new-town/beta would silently break old-town.beta addresses
+        self.cfg({"old-town": {"name": "Old Town"}, "new-town": {"name": "New Town"}})
+        recs = self.recs(["alpha"], j="old-town") + self.recs(["beta", "delta"], j="new-town")
+        self.assertEqual(self.go(self.args(recs))[0], 0)
+        self.cfg({"new-town": {"name": "New Town"}}, aliases={"jurisdictions": {"old-town": "new-town"}})
+        self.assertEqual(self.go(self.args(self.recs(["alpha", "beta", "delta"], j="new-town")))[0], 0)
+        self.cfg({"new-town": {"name": "New Town"}},
+                 aliases={"jurisdictions": {"old-town": "new-town"}, "bodies": {"new-town/beta": "new-town/delta"}})
+        self._refused_then_forced(self.recs(["alpha", "delta"], j="new-town"),
+                                  "feed calendar/new-town/beta.ics moved, but jurisdiction new-town is the target "
+                                  "of a jurisdiction alias")
+
+    def _renamed_to_newtown(self):
+        """Live demo-town (alpha, beta, gamma) renamed to live newtown with a jurisdiction alias."""
+        self.seed_live()
+        self.cfg({"newtown": {"name": "Newtown"}}, aliases={"jurisdictions": {"demo-town": "newtown"}})
+        self.assertEqual(self.go(self.args(self.recs(["alpha", "beta", "gamma"], j="newtown")))[0], 0)
+
+    def test_new_body_alias_repointing_issued_address_to_live_feed_refused_then_forced(self):
+        self._renamed_to_newtown()
+        self.cfg({"newtown": {"name": "Newtown"}},
+                 aliases={"jurisdictions": {"demo-town": "newtown"}, "bodies": {"demo-town/alpha": "newtown/beta"}})
+        self._refused_then_forced(self.recs(["alpha", "beta", "gamma"], j="newtown"),
+                                  "body alias demo-town/alpha re-points an issued address from newtown/alpha to "
+                                  "newtown/beta (permanence)")
+
+    def test_new_body_alias_repointing_issued_address_to_dev_feed_refused_then_forced(self):
+        self._renamed_to_newtown()
+        self.cfg({"newtown": {"name": "Newtown"}, "sandbox": {"name": "Sandbox", "status": "dev"}},
+                 aliases={"jurisdictions": {"demo-town": "newtown"}, "bodies": {"demo-town/alpha": "sandbox/alpha"}})
+        recs = self.recs(["alpha", "beta", "gamma"], j="newtown") + self.recs(["alpha"], j="sandbox")
+        self._refused_then_forced(recs, "body alias demo-town/alpha re-points an issued address from newtown/alpha "
+                                        "to sandbox/alpha (permanence)")
+
+    def test_new_body_alias_keeping_or_retiring_issued_address_allowed(self):
+        self._renamed_to_newtown()
+        recs = self.recs(["alpha", "beta", "gamma"], j="newtown")
+        self.cfg({"newtown": {"name": "Newtown"}},
+                 aliases={"jurisdictions": {"demo-town": "newtown"}, "bodies": {"demo-town/alpha": "newtown/alpha"}})
+        code, _, err = self.go(self.args(recs))
+        self.assertEqual(code, 0, err)
+        self.cfg({"newtown": {"name": "Newtown"}},
+                 aliases={"jurisdictions": {"demo-town": "newtown"},
+                          "bodies": {"demo-town/alpha": "newtown/alpha", "demo-town/beta": None}})
+        code, _, err = self.go(self.args(recs))
+        self.assertEqual(code, 0, err)
+
+    def test_compensated_body_rename_under_jurisdiction_alias_target_allowed(self):
+        self._renamed_to_newtown()
+        self.cfg({"newtown": {"name": "Newtown"}},
+                 aliases={"jurisdictions": {"demo-town": "newtown"},
+                          "bodies": {"newtown/alpha": "newtown/alpha2", "demo-town/alpha": "newtown/alpha2"}})
+        code, _, err = self.go(self.args(self.recs(["alpha2", "beta", "gamma"], j="newtown")))
+        self.assertEqual(code, 0, err)
+
+    def test_retiring_a_whole_dev_jurisdiction_needs_one_forced_publish(self):
+        self.cfg({"demo-town": {"name": "Demo Town", "status": "dev"}, "longmont-co": {"name": "Longmont"}})
+        recs = self.recs(["alpha", "beta"]) + self.recs(["gamma"], j="longmont-co")
+        self.assertEqual(self.go(self.args(recs))[0], 0)
+        self.cfg({"longmont-co": {"name": "Longmont"}})
+        only = self.recs(["gamma"], j="longmont-co")
+        code, _, err = self.go(self.args(only, dry_run=True))
+        self.assertEqual(code, 4)
+        self.assertIn("jurisdiction demo-town disappeared", err)
+        self._refused_then_forced(only, "jurisdiction demo-town disappeared")
+
     def test_removing_an_alias_refused(self):
         self.seed_live()
         self.cfg(aliases={"bodies": {"demo-town/old": "demo-town/beta"}})
