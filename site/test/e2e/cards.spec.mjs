@@ -2,6 +2,30 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
+
+// Minimal PNG decoder (8-bit RGB/RGBA, non-interlaced) so a pixel can be read without a new dependency.
+function decodePng(buf) {
+  let off = 8, w = 0, h = 0, ct = 0; const idat = [];
+  while (off < buf.length) {
+    const len = buf.readUInt32BE(off), type = buf.toString('ascii', off + 4, off + 8), d = buf.subarray(off + 8, off + 8 + len);
+    if (type === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); ct = d[9]; }
+    if (type === 'IDAT') idat.push(d);
+    off += 12 + len;
+  }
+  const bpp = ct === 6 ? 4 : 3, raw = inflateSync(Buffer.concat(idat)), stride = w * bpp, out = Buffer.alloc(h * stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x++) {
+      const v = raw[y * (stride + 1) + 1 + x], a = x >= bpp ? out[y * stride + x - bpp] : 0, b = y ? out[(y - 1) * stride + x] : 0, c = x >= bpp && y ? out[(y - 1) * stride + x - bpp] : 0;
+      const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+      out[y * stride + x] = (v + (f === 0 ? 0 : f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255;
+    }
+  }
+  const px = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.push([out[y * stride + x * bpp], out[y * stride + x * bpp + 1], out[y * stride + x * bpp + 2]]);
+  return px;
+}
 
 const fixture = JSON.parse(readFileSync(new URL('../fixtures/index.json', import.meta.url), 'utf8'));
 const API = 'https://api.1507.systems/provenage';
@@ -104,6 +128,37 @@ test.describe('first-visit card is usable at once', () => {
       expect(box.y + box.height).toBeLessThanOrEqual(h);
       const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
       expect(o.sw).toBeLessThanOrEqual(o.cw);
+    });
+  }
+
+  // The scroll cue is a non-text graphic (WCAG 1.4.11): prove it is actually visible in pixels, in both themes.
+  for (const scheme of ['light', 'dark']) {
+    test(`[both engines] the scroll cue is visible at the body's bottom edge and gone at the end (${scheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.setViewportSize({ width: 320, height: 568 });
+      await go(page);
+      const geo = await page.evaluate(() => {
+        const b = document.getElementById('card-body');
+        b.scrollTop = 0;
+        const r = b.getBoundingClientRect();
+        const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+        return { x: r.left + 3, bottom: r.bottom, bg, more: b.scrollHeight > b.clientHeight };
+      });
+      expect(geo.more).toBe(true);
+      const hex = geo.bg.replace('#', '');
+      const bg = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      const lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+      const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+      const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+      const strip = async () => {
+        const png = await page.screenshot({ clip: { x: Math.floor(geo.x), y: Math.floor(geo.bottom) - 3, width: 1, height: 3 } });
+        return decodePng(png);
+      };
+      const cue = await strip();
+      expect(Math.max(...cue.map((p) => contrast(p, bg)))).toBeGreaterThanOrEqual(3);
+      await page.evaluate(() => { const b = document.getElementById('card-body'); b.scrollTop = b.scrollHeight; });
+      const end = await strip();
+      expect(end[end.length - 1]).toEqual(bg);
     });
   }
 

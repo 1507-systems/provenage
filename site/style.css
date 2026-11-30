@@ -8,6 +8,7 @@
   --accent-fg: #ffffff;
   --warn-bg: #fff4d6;
   --err-bg: #fde8e8;
+  --shade: rgba(0, 0, 0, .5);
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -21,6 +22,7 @@
     --accent-fg: #0b1220;
     --warn-bg: #3a3014;
     --err-bg: #3d1c1c;
+    --shade: rgba(255, 255, 255, .45);
   }
 }
 * { box-sizing: border-box; }
@@ -103,8 +105,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
   background:
     linear-gradient(var(--bg) 30%, transparent) 0 0 / 100% 2.5rem no-repeat local,
     linear-gradient(transparent, var(--bg) 70%) 0 100% / 100% 2.5rem no-repeat local,
-    linear-gradient(rgba(0, 0, 0, .35), transparent) 0 0 / 100% .6rem no-repeat scroll,
-    linear-gradient(transparent, rgba(0, 0, 0, .35)) 0 100% / 100% .6rem no-repeat scroll;
+    linear-gradient(var(--shade), transparent) 0 0 / 100% .75rem no-repeat scroll,
+    linear-gradient(transparent, var(--shade)) 0 100% / 100% .75rem no-repeat scroll;
 }
 dialog h2 { margin-top: 0; }
 .card-body:focus-visible { outline-offset: -4px; }
