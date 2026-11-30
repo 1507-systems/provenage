@@ -9,6 +9,23 @@ grammar (`workers/feeds/src/mix/parse.ts`), checked against the shared vectors i
 Safety rules the tests enforce: strict CSP (meta tag), no HTML-parsing APIs, index strings only via `textContent`,
 links built only from validated slugs, no third-party code.
 
+## Layout and notices
+
+* On phones (up to 40rem wide) the result panel is a slim bar pinned to the bottom: a one-line status ("3 calendars
+  selected") and a "Get address" button that expands the address, the Copy / Apple / Google / Outlook.com /
+  Microsoft 365 buttons and the separate-feed links in place. The collapsed bar stays under 20% of the viewport
+  height and holds no disclosure text. On wider screens the panel is ordinary page content, always open.
+* "Disclaimer" and "Privacy" are buttons styled as links (footer, and the expanded phone panel). They open one native
+  `<dialog>` (`#card`, `showModal`) whose text lives in `index.html`; the same text is repeated inside `<noscript>`
+  (a unit test keeps the two identical), because cards need script. Change the wording in both places.
+* First visit: the card opens with both texts and a single Acknowledge button; Esc does not dismiss it.
+* Storage is `localStorage` with exactly two keys, not cookies (a cookie on the host would be sent with every
+  request; local storage never leaves the browser): `provenage.ack` (the notice version acknowledged) and
+  `provenage.sel` (the current selection, same canonical form as the `#v1=` fragment). Raise `NOTICE_VERSION` in
+  `app.js` when the notice changes materially and the card shows again. Saved choices are validated against the live
+  index exactly like a fragment, and a fragment wins. All storage access is guarded; if it throws, the page works and
+  the card simply shows again next time. The Privacy card's "Forget my choices on this device" clears both keys.
+
 The API base can be overridden for tests only by a `<meta name="provenage-base">` tag, which the shipped page
 does not contain (and the CSP would block any other host anyway).
 
@@ -19,7 +36,7 @@ cd site
 npm ci
 npm run test:unit                 # grammar vectors, banned-API grep, CSP text
 npx playwright install chromium   # once
-npm run test:e2e                  # axe, 320 px width, XSS, CSP, states (API answered from test/fixtures/index.json)
+npm run test:e2e                  # axe (also with each card open), 320 px width, phone bar height, cards, storage, XSS, CSP (API answered from test/fixtures/index.json)
 ```
 
 `test/fixtures/index.json` is synthetic (fictional places, one hostile body name).
