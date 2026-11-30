@@ -85,6 +85,12 @@ ul.plain li { overflow-wrap: anywhere; margin: .25rem 0; }
 ul.plain { list-style: none; padding-left: 0; }
 .tips { color: var(--muted); font-size: .95rem; }
 footer { margin-top: .5rem; color: var(--muted); font-size: .9rem; }
+/* The heading and the Hide test data box share one line, box on the right, at every width. */
+.picker-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.picker-head h2 { min-width: 0; flex: 0 1 auto; }
+.hidetest { display: inline-flex; align-items: center; gap: .4rem; flex: none; min-height: 44px; margin: 0; font-weight: 400; font-size: .95rem; white-space: nowrap; cursor: pointer; }
+.hidetest input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; }
+#hidden-sel { margin-top: 0; }
 #groups ul { list-style: none; margin: 0; padding: 0; }
 
 .bar, .panel-legal { display: none; }

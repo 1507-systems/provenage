@@ -62,10 +62,10 @@ test('page files exist and the Pages workflow uploads only the page files', () =
   for (const m of wf.matchAll(/uses:\s*(\S+)@(\S+)/g)) assert.match(m[2], /^[0-9a-f]{40}$/, `${m[1]} pinned by SHA`);
 });
 
-test('storage: two keys only, no cookies, no network storage APIs', () => {
+test('storage: three keys only, no cookies, no network storage APIs', () => {
   assert.doesNotMatch(app, /document\.cookie|indexedDB|sessionStorage|caches\./);
-  const keys = [...app.matchAll(/const (?:ACK|SEL)_KEY = '([^']+)'/g)].map((m) => m[1]);
-  assert.deepEqual(keys, ['provenage.ack', 'provenage.sel']);
+  const keys = [...app.matchAll(/const (?:ACK|SEL|HIDE)_KEY = '([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(keys, ['provenage.ack', 'provenage.sel', 'provenage.hidetest']);
 });
 
 test('the no-JavaScript text repeats the full card text word for word (storage paragraph is prefixed)', () => {
@@ -110,4 +110,11 @@ test('the Privacy card is split into the two named sections, each under a real h
   assert.deepEqual(heads, ['Your preferences', 'Where data is stored and handled']);
   assert.ok(priv.indexOf('id="forget"') > priv.indexOf('Your preferences') && priv.indexOf('id="forget"') < priv.indexOf('Where data is stored and handled'), 'Forget button is in the preferences section');
   assert.match(app, /const NOTICE_VERSION = 2;/);
+});
+
+test('hide test data: native labelled checkbox beside the Choose meetings heading, hidden until the index has test places', () => {
+  assert.match(html, /<div class="picker-head">\s*<h2 id="picker-h">[^<]*<\/h2>\s*<label id="hidetest-row" class="hidetest" hidden><input type="checkbox" id="hidetest"><span>Hide test data<\/span><\/label>/);
+  assert.match(html, /id="hidden-sel"[^>]*role="status"[^>]*hidden/);
+  assert.match(css, /\.picker-head \{[^}]*display: flex[^}]*justify-content: space-between/);
+  assert.match(app, /j\.dev && hideActive\(\)/);
 });

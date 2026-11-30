@@ -56,7 +56,11 @@
   </div>
 
   <section id="picker" aria-labelledby="picker-h" hidden>
-    <h2 id="picker-h">1. Choose meetings</h2>
+    <div class="picker-head">
+      <h2 id="picker-h">1. Choose meetings</h2>
+      <label id="hidetest-row" class="hidetest" hidden><input type="checkbox" id="hidetest"><span>Hide test data</span></label>
+    </div>
+    <p id="hidden-sel" class="note" role="status" hidden><span id="hidden-sel-text"></span> <button type="button" id="hidden-sel-show" class="linkbtn" aria-label="Show test places">Show</button></p>
     <div class="filter">
       <label for="filter">Filter places and boards</label>
       <input type="search" id="filter" autocomplete="off" spellcheck="false">

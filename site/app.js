@@ -18,6 +18,7 @@ const $ = (id) => document.getElementById(id);
 // the browser. Every access is guarded, because private modes and blocked storage throw.
 const ACK_KEY = 'provenage.ack'; // the notice version that was acknowledged
 const SEL_KEY = 'provenage.sel'; // the current selection, in the same canonical form as the #v1= fragment
+const HIDE_KEY = 'provenage.hidetest'; // "1" when the person chose to hide test places (a display preference only)
 /** Raise when the disclaimer or privacy text changes materially, so the first-visit card shows again. */
 const NOTICE_VERSION = 2;
 const MAX_STORED_CHARS = 4096;
@@ -25,6 +26,10 @@ const MAX_STORED_CHARS = 4096;
 let forgotten = false;
 /** True while the saved selection must survive: a fragment or saved text was well-formed but nothing in it could be used. Cleared by the next real change. */
 let holdSaved = false;
+/** True when the Hide test data box is ticked (only takes effect while the index has test places). */
+let hideTest = false;
+const hideActive = () => hideTest && hasTestPlaces();
+const hasTestPlaces = () => !!model && [...model.jurisdictions.values()].some((j) => j.dev);
 
 function storeGet(key) {
   try {
@@ -276,6 +281,10 @@ function applyFilter() {
   let totalCals = 0;
   for (const [slug, g] of groupEls) {
     const j = model.jurisdictions.get(slug);
+    if (j.dev && hideActive()) {
+      g.det.hidden = true; // removed from the accessibility tree too; the selection is left alone
+      continue;
+    }
     totalCals += j.bodies.size + (j.all ? 1 : 0);
     const placeMatch = q === '' || g.jText.includes(q);
     let any = placeMatch;
@@ -292,7 +301,29 @@ function applyFilter() {
     if (q !== '' && any) g.det.setAttribute('open', '');
     shownCals += any ? shown : 0;
   }
-  $('count').textContent = q === '' ? '' : `Showing ${shownCals} of ${totalCals} calendars.`;
+  $('count').textContent = q === '' && !hideActive() ? '' : `Showing ${shownCals} of ${totalCals} calendars.`;
+}
+
+/** The Hide test data box: shown only when the index has test places. Hiding never changes the selection. */
+function setHideTest(on, save) {
+  hideTest = on;
+  if (save && !forgotten) {
+    if (on) storeSet(HIDE_KEY, '1');
+    else storeDel(HIDE_KEY);
+  }
+  $('hidetest').checked = on;
+  applyFilter();
+  updateHiddenNote();
+}
+
+function updateHiddenNote() {
+  let n = 0;
+  if (hideActive()) {
+    for (const [slug, v] of sel) if (model.jurisdictions.get(slug)?.dev) n += v.all ? 1 : v.bodies.size;
+  }
+  $('hidden-sel').hidden = n === 0;
+  $('hidden-sel-text').textContent =
+    n === 0 ? '' : n === 1 ? '1 selected calendar is in a hidden test place.' : `${n} selected calendars are in hidden test places.`;
 }
 
 // ---------- sync UI with the selection ----------
@@ -336,6 +367,7 @@ function sync() {
       ? 'This address is at its length limit. Make a second one for more.'
       : '';
 
+  updateHiddenNote();
   renderResult(refs, over);
   mirrorToFragment();
   persistSelection();
@@ -649,6 +681,7 @@ function wireCards() {
   $('forget').addEventListener('click', () => {
     storeDel(ACK_KEY);
     storeDel(SEL_KEY);
+    storeDel(HIDE_KEY);
     forgotten = true;
     $('forget-msg').textContent = 'Done. This browser no longer remembers your choices or this acknowledgement. Nothing more is saved until you reload the page.';
   });
@@ -704,6 +737,9 @@ async function load() {
   }
   model = built.model;
   showState('ready');
+  $('hidetest-row').hidden = !hasTestPlaces();
+  hideTest = storeGet(HIDE_KEY) === '1';
+  $('hidetest').checked = hideTest;
   renderGroups();
   restoreFromFragment();
   sync();
@@ -711,6 +747,11 @@ async function load() {
 
 $('retry').addEventListener('click', load);
 $('reload').addEventListener('click', () => location.reload());
+$('hidetest').addEventListener('change', () => model && setHideTest($('hidetest').checked, true));
+$('hidden-sel-show').addEventListener('click', () => {
+  setHideTest(false, true);
+  $('hidetest').focus();
+});
 $('filter').addEventListener('input', () => model && applyFilter());
 $('paste-go').addEventListener('click', () => model && pasteAddress());
 window.addEventListener('hashchange', () => {
