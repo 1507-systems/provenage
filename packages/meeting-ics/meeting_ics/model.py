@@ -16,6 +16,11 @@ A MeetingRecord is plain data; an adapter produces them from any upstream. Field
   status         str   One of the values in STATUS_EMIT (see the table below). Anything else is a validation error.
   location       str|None  Free text, may contain newlines.
   links          dict  Any of portal, agenda, packet, minutes, video (http(s) URL or None). Missing/None are omitted.
+  link_info      dict  Optional per-kind details for the links, {"packet": {"size_bytes": int, "media_type": str}}.
+                       Keys are the link kinds (portal, agenda, packet, minutes, video); each value may carry either
+                       or both of size_bytes (integer 0..10**12) and media_type (type/subtype, lowercased). A kind
+                       needs its link set. Shown in DESCRIPTION as "Packet (PDF, 99 MB): <url>" for the kinds in
+                       the size_label_kinds build option (default: packet only); see sizes.py.
   documents      list  [{"kind": str, "url": str|None, "publish_date": str|None}] (flat strings). Only feeds the
                        change hash (revision detection), never emitted.
   retrieved_at   str   UTC fetch time "YYYY-MM-DDTHH:MM:SSZ"; becomes DTSTAMP (never the wall clock).
@@ -60,6 +65,7 @@ STATUS_EMIT = {
 }
 STATUS_CANONICAL = ("scheduled", "rescheduled", "cancelled", "postponed", "completed")
 STATUS_ALIASES = {"confirmed": "scheduled", "scheduled_not_cancelled": "scheduled", "canceled": "cancelled"}
+LINK_INFO_KEYS = ("size_bytes", "media_type")
 LINK_LABELS = (("portal", "Meeting page"), ("agenda", "Agenda"), ("packet", "Packet"),
                ("minutes", "Minutes"), ("video", "Video"))
 
@@ -85,6 +91,7 @@ class MeetingRecord:
     jurisdiction_slug: Optional[str] = None
     body_slug: Optional[str] = None
     remote_access: Optional[Dict[str, Optional[str]]] = None
+    link_info: Dict[str, Dict[str, Any]] = field(default_factory=dict)
 
     @property
     def body_name(self):

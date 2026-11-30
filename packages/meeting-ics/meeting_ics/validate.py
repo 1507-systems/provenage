@@ -14,7 +14,7 @@ import re
 from urllib.parse import urlsplit
 
 from .ical import _FIXED, _US_RULE
-from .model import LINK_KEYS, REMOTE_KEYS, STATUS_ALIASES, STATUS_CANONICAL, STATUS_EMIT, MeetingRecord
+from .model import LINK_INFO_KEYS, LINK_KEYS, REMOTE_KEYS, STATUS_ALIASES, STATUS_CANONICAL, STATUS_EMIT, MeetingRecord
 
 SCHEMA_VERSION = 1
 SLUG_RE = r"^[a-z0-9]+(-[a-z0-9]+)*$"                       # max 64
@@ -34,11 +34,13 @@ REQUIRED = ("uid_namespace", "record_id", "meeting_type", "date", "start_time", 
             "retrieved_at")  # plus body_name or body
 FIELD_ORDER = ("uid_namespace", "record_id", "jurisdiction_slug", "body_slug", "body_name", "body", "meeting_type",
                "date", "start_time", "end_time", "end_basis", "timezone", "status", "location", "remote_access",
-               "links", "documents", "retrieved_at", "topics", "provenance")
+               "links", "link_info", "documents", "retrieved_at", "topics", "provenance")
 RECORD_FIELDS = frozenset(FIELD_ORDER)
 TOP_KEYS = ("records", "schema_version")
 MAX_LEN = {"body_name": 200, "body": 200, "meeting_type": 200, "location": 500, "dial_in": 500, "kind": 64,
            "publish_date": 64, "topic": 500}
+MEDIA_TYPE_RE = r"^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$"   # max 127, after lowercasing
+MAX_SIZE_BYTES = 10 ** 12
 ERROR_CAP = 100
 MAX_URL = 2048
 MAX_OVERNIGHT = datetime.timedelta(hours=12)
@@ -309,6 +311,48 @@ class _Rec:
                 out[k] = self.url("links.%s" % k, v[k])
         return out
 
+    def link_info(self, v, links):
+        """{kind: {"size_bytes": int, "media_type": str}}. A kind needs its link; null values are dropped, and an
+        entry left empty is dropped, so only data that can change the output is carried."""
+        v = self.obj("link_info", v)
+        out = {}
+        for k in sorted(v or {}, key=str):
+            base = "link_info.%s" % k
+            if k not in LINK_KEYS:
+                self.err(base, "unknown link; allowed: %s" % ", ".join(LINK_KEYS))
+                continue
+            item = self.obj(base, v[k])
+            if item is None:
+                continue
+            for ik in sorted(item, key=str):
+                if ik not in LINK_INFO_KEYS:
+                    self.err("%s.%s" % (base, ik), "unknown key; allowed: %s" % ", ".join(LINK_INFO_KEYS))
+            got = {}
+            n = item.get("size_bytes")
+            if n is not None:
+                if isinstance(n, bool) or not isinstance(n, int):
+                    self.err(base + ".size_bytes", "must be a whole number of bytes (integer), got %s" % _jtype(n))
+                elif not 0 <= n <= MAX_SIZE_BYTES:
+                    self.err(base + ".size_bytes", "must be between 0 and %d bytes, got %d" % (MAX_SIZE_BYTES, n))
+                else:
+                    got["size_bytes"] = n
+            mt = item.get("media_type")
+            if mt is not None:
+                if not isinstance(mt, str):
+                    self.err(base + ".media_type", "must be a string or null, got %s" % _jtype(mt))
+                elif mt.strip() != "":
+                    low = mt.strip().lower()
+                    if len(low) > 127 or not re.fullmatch(MEDIA_TYPE_RE, low):
+                        self.err(base + ".media_type", "must be a media type such as application/pdf, got %s"
+                                 % _show(mt))
+                    else:
+                        got["media_type"] = low
+            if got and not (links or {}).get(k) and not _has_error(self.errs, self.path("links." + k)):
+                self.err(base, "needs the %s link to be set (links.%s; %s_url in CSV)" % (k, k, k))
+            elif got:
+                out[k] = got
+        return out
+
     def documents(self, v):
         if v is None:
             return []
@@ -414,6 +458,7 @@ def _check_record(d, index, errs):
     out["location"] = None if v is None else r.text("location", v, MAX_LEN["location"], False, True)
     out["remote_access"] = r.remote_access(d.get("remote_access"))
     out["links"] = r.links(d.get("links"))
+    out["link_info"] = r.link_info(d.get("link_info"), out["links"])
     out["documents"] = r.documents(d.get("documents"))
     v = get("retrieved_at")
     out["retrieved_at"] = None if v is None else r.retrieved_at(v)

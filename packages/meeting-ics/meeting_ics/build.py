@@ -3,11 +3,12 @@ Deterministic: same records + same ledger => identical bytes."""
 import datetime
 import re
 from dataclasses import dataclass, field, fields
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from .ical import esc, fold, ics_utc, vtimezone
 from .ledger import Ledger, sha
-from .model import LINK_LABELS, STATUS_EMIT
+from .model import LINK_KEYS, LINK_LABELS, STATUS_EMIT
+from .sizes import label_suffix
 from .validate import validate_records
 
 _UID_DOMAIN_RE = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?")
@@ -43,6 +44,9 @@ class BuildOptions:
     method: Optional[str] = "PUBLISH"          # "PUBLISH" or None (omit METHOD)
     refresh_interval: Optional[str] = "PT1H"   # RFC 5545 DURATION or None; drives REFRESH-INTERVAL and X-PUBLISHED-TTL
     calendar_description: Optional[str] = None  # X-WR-CALDESC
+    # Link kinds whose DESCRIPTION line shows the document size (and PDF type) when the record has one, e.g.
+    # "Packet (PDF, 99 MB): <url>". Default: packets only. [] turns the labels off.
+    size_label_kinds: Tuple[str, ...] = ("packet",)
 
     @classmethod
     def from_dict(cls, d):
@@ -91,6 +95,11 @@ class BuildOptions:
                 raise ValueError("each end_rules entry must be [substring, rule] or an object with a \"match\" "
                                  "key, got %r" % (r,))
         d["end_rules"] = rules
+        if "size_label_kinds" in d:
+            k = d["size_label_kinds"]
+            if not isinstance(k, (list, tuple)):
+                raise ValueError("size_label_kinds must be a list of link kinds, got %r" % (k,))
+            d["size_label_kinds"] = tuple(k)
         return cls(**d)
 
     def validate(self):
@@ -118,6 +127,11 @@ class BuildOptions:
             if not secs:
                 raise ValueError("refresh_interval must be a positive RFC 5545 duration like PT1H or P1D, got %r"
                                  % (self.refresh_interval,))
+        kinds = self.size_label_kinds
+        if (not isinstance(kinds, (list, tuple)) or any(not isinstance(k, str) or k not in LINK_KEYS for k in kinds)
+                or len(set(kinds)) != len(kinds)):
+            raise ValueError("size_label_kinds must be a list of distinct link kinds (%s), got %r"
+                             % (", ".join(LINK_KEYS), kinds))
         for name in ("calendar_name", "calendar_description"):
             v = getattr(self, name)
             if v is not None and not isinstance(v, str):
@@ -246,7 +260,11 @@ def build_with_report(records, options=None, ledger=None):
         end_dt, end_basis = _derive_end(rec, start_dt, opts)
 
         links = [(label, (rec.links or {}).get(key)) for key, label in LINK_LABELS]
-        desc_lines = ["%s: %s" % (k, u) for k, u in links if u]
+        info = rec.link_info or {}
+        suffix = {key: (label_suffix(info.get(key)) if key in opts.size_label_kinds else "")
+                  for key, _ in LINK_LABELS}
+        desc_lines = ["%s%s: %s" % (label, suffix[key], u)
+                      for (key, _), (label, u) in zip(LINK_LABELS, links) if u]
         ra = rec.remote_access
         if ra:
             if ra.get("join_url"):
@@ -263,6 +281,9 @@ def build_with_report(records, options=None, ledger=None):
         docs = {"links": [u for _, u in links],
                 "documents": sorted(([d["kind"], d["url"], d["publish_date"]] for d in rec.documents),
                                     key=lambda t: [(v is not None, v or "") for v in t])}
+        shown = [[key, suffix[key]] for key, _ in LINK_LABELS if suffix[key] and (rec.links or {}).get(key)]
+        if shown:
+            docs["size_labels"] = shown   # only when a size is shown, so records without one hash as before
         led, was_bumped = ledger.update(uid, sha(critical), sha(docs), stamp)
         if was_bumped:
             bumped.append(uid)

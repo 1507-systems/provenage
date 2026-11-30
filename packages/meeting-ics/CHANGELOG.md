@@ -35,6 +35,14 @@
 
 ### Added
 
+- Document size labels. Records take an optional `link_info` object, `{"packet": {"size_bytes": 98655037,
+  "media_type": "application/pdf"}}`, for any link kind; the CSV adapter reads optional `<kind>_size_bytes` and
+  `<kind>_media_type` columns (for example `packet_size_bytes`, `packet_media_type`; not in the shipped template
+  header). DESCRIPTION then reads `Packet (PDF, 99 MB): <url>`, or `Packet (1.5 MB): <url>` for an unknown or non-PDF
+  type. The new `size_label_kinds` build option picks the kinds that show it (default `["packet"]`, `[]` for none; set-wide
+  only). Sizes are decimal units, rounded half up (see README, "Size labels"). A size must be an integer from 0 to
+  10^12 bytes and needs its link; errors exit 2. Records without a size build byte-identical output and identical
+  change hashes to builds without this feature. A change to the shown label bumps SEQUENCE once; data that is not shown never does.
 - `default_duration` config key: an ISO 8601 / RFC 5545 duration (for example `"PT90M"`) for the end time assumed
   when a record has none and no end rule matches. The default stays 3 hours. It sits beside the existing
   `default_duration_hours` and `default_duration_minutes`; giving two of them is an error.
