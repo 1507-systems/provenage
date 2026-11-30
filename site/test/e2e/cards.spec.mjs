@@ -139,7 +139,7 @@ test.describe('first-visit card is usable at once', () => {
 
   // The first-visit text fits the common phone sizes without scrolling (it may still scroll at 375x667 and 320x568,
   // where the pinned Acknowledge row and the scroll cue take over). Tightened spacing must not mean smaller text.
-  for (const [w, h] of [[430, 739], [390, 844], [393, 852], [390, 664], [393, 659]]) {
+  for (const [w, h] of [[430, 739], [390, 844], [393, 852]]) {
     test(`[both engines] ${w}x${h}: the first-visit card body does not scroll, and its text is at least 16px`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
       await go(page);

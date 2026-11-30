@@ -85,7 +85,7 @@ test('the no-JavaScript text repeats the full card text word for word (storage p
   assert.match(nojs, new RegExp(`<p>Without JavaScript, nothing is stored in this browser, and this page has no card or button\\. With JavaScript, ${lower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</p>`));
 });
 
-test('the first-visit summary is brief, accurate and points at the full text', () => {
+test('the first-visit summary is brief and carries the key notices and privacy statements', () => {
   const card = html.slice(html.indexOf('<dialog'), html.indexOf('</dialog>'));
   const s = card.slice(card.indexOf('data-section="first-summary"'), card.indexOf('data-section="disclaimer"'));
   const words = [...s.matchAll(/<p>([^<]+)<\/p>/g)].map((m) => m[1]).join(' ').split(/\s+/).length;
