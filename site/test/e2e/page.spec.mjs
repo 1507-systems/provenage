@@ -20,7 +20,7 @@ async function serveIndex(page, doc = fixture, status = 200) {
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
     try {
-      if (localStorage.getItem('provenage.ack') === null) localStorage.setItem('provenage.ack', '2');
+      if (localStorage.getItem('provenage.ack') === null) localStorage.setItem('provenage.ack', '3');
     } catch {
       /* storage blocked */
     }
@@ -330,7 +330,7 @@ test('no JavaScript: the noscript text and links are shown', async ({ browser })
   const text = await page.locator('body').innerText();
   expect(text).toContain('JavaScript is needed for this page');
   expect(text).not.toContain('Loading the list of calendars');
-  expect(text).not.toContain('Your calendar address');
+  expect(text).not.toContain('2. Your calendar address');
   // Cards need script, so the disclaimer and privacy text is in plain view here.
   expect(text).toContain('not affiliated with any government entity');
   expect(text).toContain('best effort basis');

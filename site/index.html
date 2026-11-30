@@ -37,12 +37,15 @@
     <p>Unofficial: This is not an official government calendar and is not affiliated with any government entity. Meeting times can change; all data is provided on a best effort basis, we recommend checking the official notice before attending.</p>
     <p>Early preview: the only real meetings here so far are an unofficial sample for Longmont, Colorado. Places in state XX are made-up test data for trying the builder.</p>
     <h3>Your preferences</h3>
-    <p>Without JavaScript, nothing is stored in this browser, and this page has no card or button. With JavaScript, two items are kept in this browser only, in its local storage: whether you have acknowledged this notice, and your current selection. They are never sent anywhere. The &ldquo;Forget my choices on this device&rdquo; button clears both.</p>
+    <p>Without JavaScript, nothing is stored in this browser, and this page has no card or button. With JavaScript, two items are kept in this browser only, in its local storage: whether you have acknowledged this notice, and your current selection. Your browser never sends its local storage anywhere. The &ldquo;Forget my choices on this device&rdquo; button clears both saved items. Your calendar address also contains your selection; see below.</p>
     <h3>Where data is stored and handled</h3>
     <p>This page has no accounts, no tracking and no analytics, and it sets no cookies.</p>
-    <p>Nothing about your selection is stored on a server. Your choices live in this page's address (after the #), which your browser does not send to anyone.</p>
-    <p>Loading the page fetches one list file from api.1507.systems. The calendar address you get contains your selection, so when your calendar app fetches it, that request goes to api.1507.systems, and your calendar provider sees the address too. The feed service keeps no log of those requests; its network provider may see request paths in its own statistics.</p>
-    <p>This page is hosted by GitHub Pages, which sees ordinary request data such as your IP address when you load it.</p>
+    <p>While you choose, your choices stay in your browser. They are kept in this page's address after the # (your browser does not send that part to anyone) and in this browser's local storage. This page never sends your choices over the network by itself.</p>
+    <p>A calendar address works differently. Your choices are written into the address itself. Each time your calendar app checks that address for updates, it sends the whole address to our server at api.1507.systems. Our server reads the address, builds your calendar from the published meeting calendars, and sends it back.</p>
+    <p>Requests to api.1507.systems, including your calendar address (which contains your choices), your IP address and your calendar app&rsquo;s name, may be kept in short-lived logs for troubleshooting. The calendar software itself keeps no database of selections, and no account ties an address to you. To avoid our logs, you can run your own copy; the code is in the project repository on GitHub.</p>
+    <p>The address has no account, name or ID in it. Anyone who picks the same meetings gets the same address. But anyone who has your address can see which calendars it includes.</p>
+    <p>If you add the address to Google Calendar, Outlook or iCloud (including with the buttons on this page), that company fetches it for you and keeps the address as part of your subscription. Your calendar app or service keeps a copy of the calendar between checks, and a web cache along the way may reuse a copy for up to 5 minutes.</p>
+    <p>Our server runs on Cloudflare's network, and this page is hosted by GitHub Pages. Like any web host, they handle ordinary request data, such as IP addresses and the web addresses requested, and they may keep some of it in their own records. Our code cannot control that. To stop abuse, our server counts requests from each IP address for one minute. That count does not include your calendar address.</p>
   </section>
 </noscript>
 
@@ -125,12 +128,11 @@
   <section data-section="first-summary">
     <h3>Disclaimer</h3>
     <p>Unofficial: This is not an official government calendar and is not affiliated with any government entity. Meeting times can change; all data is provided on a best effort basis, we recommend checking the official notice before attending.</p>
-    <p>This is an early preview. The only real meetings are an unofficial sample for Longmont, Colorado; places in state XX are made-up test data.</p>
+    <p>Early preview: the only real meetings are an unofficial Longmont, Colorado sample; places in state XX are made-up test data.</p>
     <h3>Your preferences</h3>
-    <p>Two items are kept in this browser only: that you acknowledged this notice, and your current selection.</p>
+    <p>Saved in this browser: that you acknowledged, and your selection.</p>
     <h3>Where data is stored and handled</h3>
-    <p>No accounts, no tracking and no cookies. Nothing about your selection is stored on a server.</p>
-    <p>The full Disclaimer and Privacy text is behind the Disclaimer and Privacy links on this page, once you have acknowledged.</p>
+    <p>No accounts, no tracking and no cookies. Requests to api.1507.systems, including your calendar address (which holds your choices), IP address and calendar app name, may be kept in short-lived logs for troubleshooting. Our server keeps no database of choices; to avoid our logs, run your own copy.</p>
   </section>
   <section data-section="disclaimer">
     <h3>Disclaimer</h3>
@@ -139,16 +141,19 @@
   </section>
   <section data-section="privacy">
     <h3>Your preferences</h3>
-    <p>Two items are kept in this browser only, in its local storage: whether you have acknowledged this notice, and your current selection. They are never sent anywhere. The &ldquo;Forget my choices on this device&rdquo; button clears both.</p>
+    <p>Two items are kept in this browser only, in its local storage: whether you have acknowledged this notice, and your current selection. Your browser never sends its local storage anywhere. The &ldquo;Forget my choices on this device&rdquo; button clears both saved items. Your calendar address also contains your selection; see below.</p>
     <div id="forget-row">
       <button type="button" id="forget" class="btn">Forget my choices on this device</button>
       <p id="forget-msg" class="muted" role="status"></p>
     </div>
     <h3>Where data is stored and handled</h3>
     <p>This page has no accounts, no tracking and no analytics, and it sets no cookies.</p>
-    <p>Nothing about your selection is stored on a server. Your choices live in this page's address (after the #), which your browser does not send to anyone.</p>
-    <p>Loading the page fetches one list file from api.1507.systems. The calendar address you get contains your selection, so when your calendar app fetches it, that request goes to api.1507.systems, and your calendar provider sees the address too. The feed service keeps no log of those requests; its network provider may see request paths in its own statistics.</p>
-    <p>This page is hosted by GitHub Pages, which sees ordinary request data such as your IP address when you load it.</p>
+    <p>While you choose, your choices stay in your browser. They are kept in this page's address after the # (your browser does not send that part to anyone) and in this browser's local storage. This page never sends your choices over the network by itself.</p>
+    <p>A calendar address works differently. Your choices are written into the address itself. Each time your calendar app checks that address for updates, it sends the whole address to our server at api.1507.systems. Our server reads the address, builds your calendar from the published meeting calendars, and sends it back.</p>
+    <p>Requests to api.1507.systems, including your calendar address (which contains your choices), your IP address and your calendar app&rsquo;s name, may be kept in short-lived logs for troubleshooting. The calendar software itself keeps no database of selections, and no account ties an address to you. To avoid our logs, you can run your own copy; the code is in the project repository on GitHub.</p>
+    <p>The address has no account, name or ID in it. Anyone who picks the same meetings gets the same address. But anyone who has your address can see which calendars it includes.</p>
+    <p>If you add the address to Google Calendar, Outlook or iCloud (including with the buttons on this page), that company fetches it for you and keeps the address as part of your subscription. Your calendar app or service keeps a copy of the calendar between checks, and a web cache along the way may reuse a copy for up to 5 minutes.</p>
+    <p>Our server runs on Cloudflare's network, and this page is hosted by GitHub Pages. Like any web host, they handle ordinary request data, such as IP addresses and the web addresses requested, and they may keep some of it in their own records. Our code cannot control that. To stop abuse, our server counts requests from each IP address for one minute. That count does not include your calendar address.</p>
   </section>
   </div>
   <div class="card-actions">
