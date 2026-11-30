@@ -29,6 +29,15 @@
   `Canceled:` (any case) is normalised to one `Cancelled: `. The prefix is not part of the change hash, so it does
   not bump SEQUENCE or LAST-MODIFIED when an existing feed is republished; clients see the new SUMMARY on their
   next refresh. There is no switch to turn it off.
+- The packet link is labelled `Packet download:` in DESCRIPTION instead of `Packet:`, because it is a file to download
+  rather than another page to view. With a size the line is `Packet download (99 MB): <url>`: the size alone in
+  brackets, never the file type (this replaces the unreleased `Packet (PDF, 99 MB)` form). Other kinds, if enabled in
+  `size_label_kinds`, keep `<Label> (PDF, 120 KB)`. The label word is not hashed, so the rename alone does not bump
+  SEQUENCE; a packet size is hashed as its rendered suffix, so a feed whose ledger already holds a shown packet size
+  from the unreleased size-label build bumps once (its suffix lost `PDF, `); a ledger from any released version,
+  where no size was shown, does not. `media_type` is still accepted and validated. Error text: a non-digit CSV or JSON
+  size now says `must be whole bytes, digits only`, and a size or type given for a kind with no link is reported
+  against the link (`links.packet`, CSV column `packet_url`) instead of against `link_info`.
 - The `links.portal` link is labelled `Meeting page:` in DESCRIPTION instead of `Portal:`, since it is usually a
   city's page for that meeting rather than a portal. The label is not hashed, so SEQUENCE does not change. The
   `URL` property and the record field name (`portal`, CSV `portal_url`) are unchanged.
@@ -38,8 +47,7 @@
 - Document size labels. Records take an optional `link_info` object, `{"packet": {"size_bytes": 98655037,
   "media_type": "application/pdf"}}`, for any link kind; the CSV adapter reads optional `<kind>_size_bytes` and
   `<kind>_media_type` columns (for example `packet_size_bytes`, `packet_media_type`; not in the shipped template
-  header). DESCRIPTION then reads `Packet (PDF, 99 MB): <url>`, or `Packet (1.5 MB): <url>` for an unknown or non-PDF
-  type. The new `size_label_kinds` build option picks the kinds that show it (default `["packet"]`, `[]` for none; set-wide
+  header). DESCRIPTION then reads `Packet download (99 MB): <url>` (see the packet label entry below). The new `size_label_kinds` build option picks the kinds that show it (default `["packet"]`, `[]` for none; set-wide
   only). Sizes are decimal units, rounded half up (see README, "Size labels"). A size must be an integer from 0 to
   10^12 bytes and needs its link; errors exit 2. Records without a size build byte-identical output and identical
   change hashes to builds without this feature. A change to the shown label bumps SEQUENCE once; data that is not shown never does.

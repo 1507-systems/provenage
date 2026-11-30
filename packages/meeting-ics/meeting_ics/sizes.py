@@ -1,11 +1,13 @@
 """Document size labels for the event DESCRIPTION (standard library only).
 
 A link may carry a size in bytes and a media type (MeetingRecord.link_info). When the build option
-size_label_kinds names the link's kind, the line is "<Label> (<type>, <size>): <url>", for example
-"Packet (PDF, 99 MB): https://...". Without a size the line is exactly "<Label>: <url>".
+size_label_kinds names the link's kind and the link has a size, the label gets a bracketed suffix. A packet is a file
+download, so its line is "Packet download (99 MB): https://..." (the label already says it is a file; the size
+alone is bracketed). Without a size the line is exactly "<Label>: <url>".
 
+Any other kind, if enabled in size_label_kinds, keeps the type-aware form "<Label> (<type>, <size>): <url>".
 Media type mapping (deliberately small): application/pdf is "PDF"; any other or missing type is left out, giving
-"<Label> (<size>)". The type alone never changes a line.
+"<Label> (<size>)". The type alone never changes a line, and never appears for packets.
 
 Size: decimal units (1 KB = 1000 bytes), rounded half up.
   under 1 MB          whole KB            0 -> "0 KB", 1..1499 -> "1 KB", 999400 -> "999 KB"
@@ -37,12 +39,12 @@ def format_size(n):
     return "%d.%d GB" % divmod(g, 10)
 
 
-def label_suffix(info):
-    """" (PDF, 99 MB)" for one link_info entry, or "" when it has no size."""
+def label_suffix(info, kind=None):
+    """" (99 MB)" for a packet, " (PDF, 99 MB)" for another kind, from one link_info entry; "" when it has no size."""
     if not info or info.get("size_bytes") is None:
         return ""
     parts = []
-    name = MEDIA_TYPE_NAMES.get(info.get("media_type"))
+    name = MEDIA_TYPE_NAMES.get(info.get("media_type")) if kind != "packet" else None
     if name:
         parts.append(name)
     parts.append(format_size(info["size_bytes"]))

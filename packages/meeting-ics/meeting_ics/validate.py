@@ -331,7 +331,7 @@ class _Rec:
             n = item.get("size_bytes")
             if n is not None:
                 if isinstance(n, bool) or not isinstance(n, int):
-                    self.err(base + ".size_bytes", "must be a whole number of bytes (integer), got %s" % _jtype(n))
+                    self.err(base + ".size_bytes", "must be whole bytes, digits only, got %s" % _jtype(n))
                 elif not 0 <= n <= MAX_SIZE_BYTES:
                     self.err(base + ".size_bytes", "must be between 0 and %d bytes, got %d" % (MAX_SIZE_BYTES, n))
                 else:
@@ -348,7 +348,7 @@ class _Rec:
                     else:
                         got["media_type"] = low
             if got and not (links or {}).get(k) and not _has_error(self.errs, self.path("links." + k)):
-                self.err(base, "needs the %s link to be set (links.%s; %s_url in CSV)" % (k, k, k))
+                self.err("links." + k, "must be set: link_info.%s gives it a size or type (CSV: %s_url)" % (k, k))
             elif got:
                 out[k] = got
         return out

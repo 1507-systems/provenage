@@ -19,7 +19,7 @@ A MeetingRecord is plain data; an adapter produces them from any upstream. Field
   link_info      dict  Optional per-kind details for the links, {"packet": {"size_bytes": int, "media_type": str}}.
                        Keys are the link kinds (portal, agenda, packet, minutes, video); each value may carry either
                        or both of size_bytes (integer 0..10**12) and media_type (type/subtype, lowercased). A kind
-                       needs its link set. Shown in DESCRIPTION as "Packet (PDF, 99 MB): <url>" for the kinds in
+                       needs its link set. Shown in DESCRIPTION as "Packet download (99 MB): <url>" for the kinds in
                        the size_label_kinds build option (default: packet only); see sizes.py.
   documents      list  [{"kind": str, "url": str|None, "publish_date": str|None}] (flat strings). Only feeds the
                        change hash (revision detection), never emitted.
@@ -66,7 +66,7 @@ STATUS_EMIT = {
 STATUS_CANONICAL = ("scheduled", "rescheduled", "cancelled", "postponed", "completed")
 STATUS_ALIASES = {"confirmed": "scheduled", "scheduled_not_cancelled": "scheduled", "canceled": "cancelled"}
 LINK_INFO_KEYS = ("size_bytes", "media_type")
-LINK_LABELS = (("portal", "Meeting page"), ("agenda", "Agenda"), ("packet", "Packet"),
+LINK_LABELS = (("portal", "Meeting page"), ("agenda", "Agenda"), ("packet", "Packet download"),
                ("minutes", "Minutes"), ("video", "Video"))
 
 

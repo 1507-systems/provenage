@@ -44,8 +44,8 @@ class BuildOptions:
     method: Optional[str] = "PUBLISH"          # "PUBLISH" or None (omit METHOD)
     refresh_interval: Optional[str] = "PT1H"   # RFC 5545 DURATION or None; drives REFRESH-INTERVAL and X-PUBLISHED-TTL
     calendar_description: Optional[str] = None  # X-WR-CALDESC
-    # Link kinds whose DESCRIPTION line shows the document size (and PDF type) when the record has one, e.g.
-    # "Packet (PDF, 99 MB): <url>". Default: packets only. [] turns the labels off.
+    # Link kinds whose DESCRIPTION line shows the document size (and PDF type, except for packets) when the record
+    # has one, e.g. "Packet download (99 MB): <url>". Default: packets only. [] turns the labels off.
     size_label_kinds: Tuple[str, ...] = ("packet",)
 
     @classmethod
@@ -261,7 +261,7 @@ def build_with_report(records, options=None, ledger=None):
 
         links = [(label, (rec.links or {}).get(key)) for key, label in LINK_LABELS]
         info = rec.link_info or {}
-        suffix = {key: (label_suffix(info.get(key)) if key in opts.size_label_kinds else "")
+        suffix = {key: (label_suffix(info.get(key), key) if key in opts.size_label_kinds else "")
                   for key, _ in LINK_LABELS}
         desc_lines = ["%s%s: %s" % (label, suffix[key], u)
                       for (key, _), (label, u) in zip(LINK_LABELS, links) if u]

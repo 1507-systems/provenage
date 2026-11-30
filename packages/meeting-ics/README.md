@@ -183,7 +183,7 @@ null` in `--config`) to keep the old bytes.
 3. DTSTART/DTEND carry `TZID`; a VTIMEZONE is emitted for each zone present.
 4. DTEND derived as above and always labelled as assumed, rule-set or observed.
 5. SUMMARY is meeting_type, prefixed by body unless it already starts with it; then `Postponed: ` or `Cancelled: ` is added for those statuses. Links level shows no agenda text.
-6. DESCRIPTION is the labelled authoritative links (Meeting page, Agenda, Packet, Minutes, Video; null is omitted; a link whose kind is in `size_label_kinds` and has a size reads `Packet (PDF, 99 MB): <url>`), then `Join online:` and `Dial-in:` from `remote_access` when present.
+6. DESCRIPTION is the labelled authoritative links (Meeting page, Agenda, Packet download, Minutes, Video; null is omitted; a link whose kind is in `size_label_kinds` and has a size reads `Packet download (99 MB): <url>`), then `Join online:` and `Dial-in:` from `remote_access` when present.
 7. URL is the portal link; if absent, an AMBIGUITY note records it.
 8. Status mapping as in the Status table.
 9. LOCATION when present, else AMBIGUITY `no-location`.
@@ -220,24 +220,30 @@ CSV input template (read it back with `--adapter csv_template`, below).
 
 A phone may open a 99 MB packet PDF as a blank page, so a reader benefits from seeing the size before tapping. When a
 record gives `link_info.<kind>.size_bytes`, the DESCRIPTION line for that kind reads
-`Packet (PDF, 99 MB): https://...` instead of `Packet: https://...`. Rules:
+`Packet download (99 MB): https://...`; without a size it reads `Packet download: https://...`. The packet link is a file
+download, not another page to open, so its label says so. Rules:
 
 - Which kinds show it is the build option `size_label_kinds`, default `["packet"]` (the request was for packets).
   Set `"size_label_kinds": ["packet", "agenda"]` in `--config` to add more, or `[]` to switch the labels off. The
   record model accepts a size for every kind either way. It is a set-wide option (not a per-jurisdiction override).
-- Type: `application/pdf` shows as `PDF`. Any other or missing `media_type` is left out: `Packet (1.5 MB): <url>`.
-  A type without a size changes nothing.
+- Type: a packet never shows its type, only the size in brackets: `Packet download (1.5 MB): <url>` whatever the
+  `media_type`. For any other kind enabled in `size_label_kinds`, `application/pdf` shows as `PDF` (`Agenda (PDF, 120 KB)`)
+  and any other or missing type is left out (`Agenda (120 KB)`). A type without a size changes nothing.
 - Size: decimal units (1 MB = 1,000,000 bytes), rounded half up. Under 1 MB, whole KB (`120 KB`; 1 to 1,499 bytes is
   `1 KB`, 0 is `0 KB`). 1 MB up to 10 MB, one decimal (`1.5 MB`). 10 MB up to 1 GB, whole MB (98,655,037 bytes is
   `99 MB`). 1 GB and up, one decimal (`1.2 GB`). A value that rounds into the next tier uses it (999,600 bytes is
   `1.0 MB`).
 - A record with no size, or a size for a kind not in `size_label_kinds`, builds byte-identical to before.
-- SEQUENCE: a size label is text in DESCRIPTION, so the rendered label is part of the docs hash. Adding a size, or a
-  change that alters the shown text (`99 MB` to `12 MB`, or the type), bumps SEQUENCE once; a byte change that
+- SEQUENCE: a size label is text in DESCRIPTION, so the rendered size suffix is part of the docs hash. The label word
+  (`Packet` to `Packet download`) is not hashed, so that rewording alone bumps nothing; a record with no size hashes as
+  before. Newly showing a size, or a change that alters the shown suffix (`99 MB` to `12 MB`, or the type of a non-packet
+  kind), bumps SEQUENCE once; a byte change that
   rounds to the same text does not, and neither does data for a kind that is not shown. Turning a kind on in
   `size_label_kinds` bumps the meetings that have a size for it, once. Records without a size keep their hash.
 - Validation errors (exit 2) name the field, e.g. `[0].link_info.packet.size_bytes: must be between 0 and
-  1000000000000 bytes`; in CSV, `row 3.packet_size_bytes: ...`.
+  1000000000000 bytes`; in CSV, `row 3.packet_size_bytes: ...`. A CSV size that is not whole digits (`99 MB`, `12.5`, `1e6`, `99,000`) is reported as
+  `must be whole bytes, digits only`. A size or type for a kind with no link is reported against the link
+  (`links.packet`, CSV column `packet_url`).
 
 ### CSV input (`--adapter csv_template`)
 
