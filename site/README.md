@@ -46,8 +46,7 @@ links built only from validated slugs, no third-party code.
   list, the filter results and the "Showing N of M calendars" count. The choice is not stored: it lasts only for the page visit and the box is unticked again after a reload.
   Hiding never changes the selection: meetings already selected in a hidden place stay selected and in the address, and
   a line under the heading says how many, with a Show button that unticks the box. A `#v1=` address that preselects test
-  places still restores them. Note: the Privacy card says two items are kept in this browser; the third key is a
-  display preference and that wording has not been changed here.
+  places still restores them.
 
 The API base can be overridden for tests only by a `<meta name="provenage-base">` tag, which the shipped page
 does not contain (and the CSP would block any other host anyway).

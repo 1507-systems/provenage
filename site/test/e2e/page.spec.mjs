@@ -561,12 +561,20 @@ test('hide test data: an address with test places still restores them when the b
   const address = await page.locator('#address').inputValue();
   expect(hash).not.toBe('');
   await page.getByRole('checkbox', { name: 'Hide test data' }).check();
+  await page.evaluate(() => { location.hash = ''; });
+  await expect(page.locator('#hidden-sel')).toBeHidden();
   await page.evaluate((h) => { location.hash = h; }, hash);
   await expect(page.getByRole('checkbox', { name: 'Hide test data' })).toBeChecked();
   await expect(page.locator('#hidden-sel')).toContainText('hidden test place');
   await expect(page.locator('#address')).toHaveValue(address);
   await page.getByRole('button', { name: 'Show test places' }).click();
   await expect(page.getByLabel(/All meetings in Beta County/)).toBeChecked();
+  // Fresh page from the address, box unticked by default, then ticked.
+  await open(page, hash);
+  await expect(page.getByRole('checkbox', { name: 'Hide test data' })).not.toBeChecked();
+  await page.getByRole('checkbox', { name: 'Hide test data' }).check();
+  await expect(page.locator('#hidden-sel-text')).toHaveText('1 selected calendar is in a hidden test place.');
+  await expect(page.locator('#address')).toHaveValue(address);
 });
 
 test('hide test data: no checkbox when the index has no test places', async ({ page }) => {
@@ -595,9 +603,11 @@ test('hide test data [both engines]: one line with the heading at 390x844, no ov
   expect((await axe(page)).violations).toEqual([]);
 });
 
-test('hide test data: layout holds at 320px', async ({ page }) => {
+test('hide test data [both engines]: layout holds at 320px, also with a wider font', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await open(page);
+  // Emulate wider fonts (as on Linux CI): wider letters, same layout rules.
+  await page.evaluate(() => { document.documentElement.style.letterSpacing = '.04em'; });
   await expectNoOverflow(page);
   const h = await page.locator('#picker-h').boundingBox();
   const l = await page.locator('#hidetest-row').boundingBox();
