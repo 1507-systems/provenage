@@ -66,13 +66,16 @@ See [docs/CALENDAR.md](docs/CALENDAR.md).
 - `workers/feeds/` - the Cloudflare Worker that serves feeds and combined addresses.
 - `site/` - the builder page (static; no build step).
 - `adapters/` - the adapter contract and access/legal gate (no source adapters yet).
-- `docs/` - architecture, calendar rules, data model, naming, prior art.
+- `docs/` - architecture, calendar rules, data model, naming, prior art, and the
+  [coverage table](docs/COVERAGE.md) of sources, rules and permission status.
 
-## Status (2026-10-28)
+## Status (2026-11-30)
 
-First public commit: calendar builder and feed Worker. No feed is published yet.
-The Longmont adapter is pending a permission reply, and its acquisition scripts
-are not in this repository.
+Calendar builder and feed Worker. Unofficial proof-of-concept feeds for Longmont, Louisville and Lafayette, CO are published; no other source is.
+Longmont is the only source asked for permission so far (requested 2026-10-28; acknowledged 2026-10-29, no decision since; reminder sent 2026-11-30). The sources examined so far,
+their published automated-access rules and where each stands are in
+[docs/COVERAGE.md](docs/COVERAGE.md). The Longmont acquisition scripts are not in
+this repository.
 
 ## Running the tests
 
