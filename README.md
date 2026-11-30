@@ -69,9 +69,9 @@ See [docs/CALENDAR.md](docs/CALENDAR.md).
 - `docs/` - architecture, calendar rules, data model, naming, prior art, and the
   [coverage table](docs/COVERAGE.md) of sources, rules and permission status.
 
-## Status (2026-10-28)
+## Status (2026-11-30)
 
-First public commit: calendar builder and feed Worker. No feed is published yet.
+Calendar builder and feed Worker. Unofficial proof-of-concept feeds for Longmont, CO are published; no other source is.
 No permission request has been sent to any source yet. The sources examined so far,
 their published automated-access rules and where each stands are in
 [docs/COVERAGE.md](docs/COVERAGE.md). The Longmont acquisition scripts are not in
