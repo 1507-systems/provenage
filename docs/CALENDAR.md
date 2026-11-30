@@ -18,6 +18,11 @@
   that meeting, not necessarily a portal). The `URL` property carries the same link.
 - Join details (`remote_access`) appear in DESCRIPTION after the links, as `Join online: <url>` and
   `Dial-in: <text>`, and a change to them bumps SEQUENCE.
+- A packet link with a known size reads `Packet (PDF, 99 MB): <url>` (or `Packet (1.5 MB): <url>` when the type is
+  unknown or not PDF), so a reader can see on a phone that the file is large. The size comes from the optional
+  `link_info` record field (CSV columns `packet_size_bytes`, `packet_media_type`). Which kinds show it is the
+  `size_label_kinds` build option, default packets only. A change to the shown label bumps SEQUENCE like any other
+  change to DESCRIPTION text; records without a size are unchanged. Format rules: packages/meeting-ics/README.md.
 - SEQUENCE is bumped on a calendar-critical change or a change to the document set
   (see the ledger below).
 - Each feed carries a VTIMEZONE for its jurisdiction.

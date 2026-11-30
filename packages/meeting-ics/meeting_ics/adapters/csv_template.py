@@ -8,6 +8,9 @@ Rules for the person who owns the file:
   - To cancel a meeting, set its status to `cancelled`. Do not delete the row: deleting it removes the event
     from every subscriber's calendar.
   - end_time is the published end on the same day; leave it blank to use the end rules or the default duration.
+  - Optional size columns, one pair per link kind: packet_size_bytes and packet_media_type (likewise portal_, agenda_,
+    minutes_, video_). The size is whole bytes (98655037, no units or separators); the type is a media type such as
+    application/pdf. A size needs the matching *_url. They may be left out of the header entirely.
   - join_url is the video-meeting link; dial_in is free text, as published.
   - Header names are exact. A column whose name starts with # is ignored, and so is a row whose record_id starts
     with #. Optional columns may be left out of the header entirely. Blank rows are skipped.
@@ -24,7 +27,7 @@ import csv
 import io
 import re
 
-from ..model import LINK_KEYS, MeetingRecord
+from ..model import LINK_INFO_KEYS, LINK_KEYS, MeetingRecord
 from ..validate import ERROR_CAP, RecordError, _Rec, validate_record
 
 TEMPLATE_COLUMNS = ("record_id", "jurisdiction_slug", "body_slug", "body_name", "meeting_type", "date", "start_time",
@@ -32,6 +35,10 @@ TEMPLATE_COLUMNS = ("record_id", "jurisdiction_slug", "body_slug", "body_name", 
                     "packet_url", "minutes_url", "video_url", "retrieved_at")
 REQUIRED_COLUMNS = ("record_id", "jurisdiction_slug", "body_slug", "body_name", "meeting_type", "date", "start_time",
                     "timezone", "status")
+# Optional per-link size columns, accepted in the header but not in the shipped template header row:
+# <kind>_size_bytes and <kind>_media_type for each link kind (packet_size_bytes, packet_media_type, ...).
+INFO_COLUMNS = tuple("%s_%s" % (k, i) for k in LINK_KEYS for i in LINK_INFO_KEYS)
+_INFO_COLUMNS = {"%s_%s" % (k, i): (k, i) for k in LINK_KEYS for i in LINK_INFO_KEYS}
 _URL_COLUMNS = {key + "_url": key for key in LINK_KEYS}   # portal_url -> portal
 _SHORT_TIME = re.compile(r"^([0-9]):([0-5][0-9])(:00)?$")
 _LONG_TIME = re.compile(r"^([01][0-9]|2[0-3]):([0-5][0-9]):00$")
@@ -58,6 +65,9 @@ def _field_path(path):
     """Map validate's record field path to the CSV column the person edits."""
     if path.startswith("links."):
         return path[len("links."):] + "_url"
+    if path.startswith("link_info."):
+        kind, _, key = path[len("link_info."):].partition(".")
+        return "%s_%s" % (kind, key) if key else kind + "_size_bytes"
     if path.startswith("remote_access."):
         return path[len("remote_access."):]
     return path
@@ -81,7 +91,7 @@ def _header(names):
         if name in seen:
             errs.append(RecordError("<header>", "duplicate column %r" % name))
         seen.add(name)
-        if name not in TEMPLATE_COLUMNS:
+        if name not in TEMPLATE_COLUMNS and name not in _INFO_COLUMNS:
             unknown.append(name)
         cols.append(name)
     if unknown:
@@ -185,6 +195,16 @@ def _convert_row(cells, cols, ignored_named, n, uid_namespace, retrieved_at, row
     links = {k: d[c] for c, k in _URL_COLUMNS.items() if d.get(c) is not None}
     if links:
         rec["links"] = links
+    info = {}
+    for c, (k, i) in _INFO_COLUMNS.items():
+        if d.get(c) is not None:
+            val = d[c]
+            if i == "size_bytes":
+                # whole digits only; anything else (12.5, 1e6, 99 MB) is reported against this column by validate
+                val = int(val) if re.fullmatch(r"[0-9]{1,18}", val) else val
+            info.setdefault(k, {})[i] = val
+    if info:
+        rec["link_info"] = info
     remote = {k: d[k] for k in ("join_url", "dial_in") if d.get(k) is not None}
     if remote:
         rec["remote_access"] = remote

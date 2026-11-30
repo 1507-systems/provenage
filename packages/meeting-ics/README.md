@@ -119,6 +119,7 @@ documentation of it.
 | `location` | string or null | no | Max 500, `\n` line breaks allowed |
 | `remote_access` | object or null | no | `{"join_url": http(s) URL or null, "dial_in": string or null}`. Shown in DESCRIPTION and part of the change hash. `{}` and all-null count as null |
 | `links` | object or null | no | `portal`, `agenda`, `packet`, `minutes`, `video`; each an http(s) URL (max 2048, with a host) or null |
+| `link_info` | object or null | no | Optional size and type of a linked document: `{"packet": {"size_bytes": 98655037, "media_type": "application/pdf"}}`. Keys are the link kinds above (all five are accepted); each needs its `links` entry set. `size_bytes` is an integer from 0 to 10^12 (no strings, fractions or booleans); `media_type` is `type/subtype` (lowercased; max 127). Either may be null. Shown in DESCRIPTION for the kinds in `size_label_kinds`; see "Size labels" below |
 | `documents` | array or null | no | `[{"kind": string, "url": URL or null, "publish_date": string or null}]`. Change hash only, never emitted |
 | `topics` | array or null | no | Strings; reserved, not emitted |
 | `provenance` | object or null | no | Free-form, carried, never inspected, emitted or hashed |
@@ -154,7 +155,7 @@ send `rescheduled`. SEQUENCE is driven only by the change hash, which includes t
 `prodid`; `uid_domain`; `default_duration` (the end time assumed when a record has none and no end rule matches; default 3 hours. In JSON: `"default_duration": "PT90M"` (an ISO 8601 / RFC 5545 duration, whole minutes), or `default_duration_hours` / `default_duration_minutes`; give only one). Set it shorter for a body whose meetings run back to back, so a meeting with an unknown end does not overlap the next one; `end_rules`, a list of
 (meeting_type substring, case-insensitive) to a fixed local end `"HH:MM"` or `{duration_minutes|end_local, basis}`,
 first match wins; `x_prefix` (default `X-MEETING-ICS`; a host project may set its own, for example `X-EXAMPLE`); `calendar_name`; `calendar_description` (X-WR-CALDESC); `method` (`"PUBLISH"`, the default, or null to omit METHOD); `refresh_interval` (an RFC 5545 duration such as `PT1H`, the default, `P1D` or `PT30M`, or null to omit the refresh hints); `detail`: `links` (implemented),
-`topics` and `full` (stubs that raise NotImplementedError, pending a design decision).
+`topics` and `full` (stubs that raise NotImplementedError, pending a design decision); `size_label_kinds` (list of link kinds whose DESCRIPTION line shows the document size, default `["packet"]`, `[]` for none; see "Size labels").
 Options are validated before anything is built: a bad `uid_domain`, `x_prefix`, `prodid`, `method`,
 `refresh_interval` or end-rule `basis` (letters, digits, `. _ -`, max 64) is a `ValueError`, and `--config` rejects
 unknown keys so a misspelt or stray key fails instead of being ignored.
@@ -182,13 +183,13 @@ null` in `--config`) to keep the old bytes.
 3. DTSTART/DTEND carry `TZID`; a VTIMEZONE is emitted for each zone present.
 4. DTEND derived as above and always labelled as assumed, rule-set or observed.
 5. SUMMARY is meeting_type, prefixed by body unless it already starts with it; then `Postponed: ` or `Cancelled: ` is added for those statuses. Links level shows no agenda text.
-6. DESCRIPTION is the labelled authoritative links (Meeting page, Agenda, Packet, Minutes, Video; null is omitted), then `Join online:` and `Dial-in:` from `remote_access` when present.
+6. DESCRIPTION is the labelled authoritative links (Meeting page, Agenda, Packet, Minutes, Video; null is omitted; a link whose kind is in `size_label_kinds` and has a size reads `Packet (PDF, 99 MB): <url>`), then `Join online:` and `Dial-in:` from `remote_access` when present.
 7. URL is the portal link; if absent, an AMBIGUITY note records it.
 8. Status mapping as in the Status table.
 9. LOCATION when present, else AMBIGUITY `no-location`.
 10. SEQUENCE from the ledger, keyed by UID, storing critical_hash, docs_hash, sequence, last_modified. First sight
     is 0; if the critical hash (body, date, start_time, timezone, status, location, meeting_type, derived end and
-    its basis) or the docs hash (links and sorted documents) changes, SEQUENCE increments and last_modified becomes
+    its basis) or the docs hash (links, sorted documents and any size label shown in DESCRIPTION) changes, SEQUENCE increments and last_modified becomes
     this run's DTSTAMP. UIDs absent from input stay in the ledger.
 11. LAST-MODIFIED is the ledger last_modified.
 12. Fold at 75 octets without splitting UTF-8, CRLF line ends, TEXT escapes for backslash, semicolon, comma, newline. Control characters other than tab are deleted from every escaped value, and the end-basis label is escaped too, so no text can add a line to the feed.
@@ -215,6 +216,29 @@ It does not evaluate time-zone offsets; the tests cross-check those with the `ic
 `python3 -m meeting_ics template [--output PATH]` prints (or writes, refusing to overwrite) the header row of the
 CSV input template (read it back with `--adapter csv_template`, below).
 
+### Size labels
+
+A phone may open a 99 MB packet PDF as a blank page, so a reader benefits from seeing the size before tapping. When a
+record gives `link_info.<kind>.size_bytes`, the DESCRIPTION line for that kind reads
+`Packet (PDF, 99 MB): https://...` instead of `Packet: https://...`. Rules:
+
+- Which kinds show it is the build option `size_label_kinds`, default `["packet"]` (the request was for packets).
+  Set `"size_label_kinds": ["packet", "agenda"]` in `--config` to add more, or `[]` to switch the labels off. The
+  record model accepts a size for every kind either way. It is a set-wide option (not a per-jurisdiction override).
+- Type: `application/pdf` shows as `PDF`. Any other or missing `media_type` is left out: `Packet (1.5 MB): <url>`.
+  A type without a size changes nothing.
+- Size: decimal units (1 MB = 1,000,000 bytes), rounded half up. Under 1 MB, whole KB (`120 KB`; 1 to 1,499 bytes is
+  `1 KB`, 0 is `0 KB`). 1 MB up to 10 MB, one decimal (`1.5 MB`). 10 MB up to 1 GB, whole MB (98,655,037 bytes is
+  `99 MB`). 1 GB and up, one decimal (`1.2 GB`). A value that rounds into the next tier uses it (999,600 bytes is
+  `1.0 MB`).
+- A record with no size, or a size for a kind not in `size_label_kinds`, builds byte-identical to before.
+- SEQUENCE: a size label is text in DESCRIPTION, so the rendered label is part of the docs hash. Adding a size, or a
+  change that alters the shown text (`99 MB` to `12 MB`, or the type), bumps SEQUENCE once; a byte change that
+  rounds to the same text does not, and neither does data for a kind that is not shown. Turning a kind on in
+  `size_label_kinds` bumps the meetings that have a size for it, once. Records without a size keep their hash.
+- Validation errors (exit 2) name the field, e.g. `[0].link_info.packet.size_bytes: must be between 0 and
+  1000000000000 bytes`; in CSV, `row 3.packet_size_bytes: ...`.
+
 ### CSV input (`--adapter csv_template`)
 
 For a jurisdiction without a data feed, keep meetings in a spreadsheet and save it as CSV UTF-8:
@@ -228,6 +252,13 @@ For a jurisdiction without a data feed, keep meetings in a spreadsheet and save 
 `join_url`, `dial_in`, `portal_url`, `agenda_url`, `packet_url`, `minutes_url`, `video_url`, `retrieved_at`.
 Required: `record_id`, `jurisdiction_slug`, `body_slug`, `body_name`, `meeting_type`, `date`, `start_time`,
 `timezone`, `status`. Optional columns may be left out of the header.
+
+Optional size columns (accepted in the header, though not in the row `template` prints): `<kind>_size_bytes` and
+`<kind>_media_type` for each link kind, that is `portal_`, `agenda_`, `packet_`, `minutes_` and `video_` (ten columns;
+the ones you will want are `packet_size_bytes` and `packet_media_type`). The size is whole bytes with no units or
+separators (`98655037`, not `99 MB` or `98,655,037`); the type is a media type, `application/pdf` for a PDF. A size
+needs the matching `<kind>_url`. Leave a cell blank for "unknown". Add the columns to the header row of your own
+file, for example `...,video_url,retrieved_at,packet_size_bytes,packet_media_type`.
 
 - Header names are exact; a column starting with `#` is ignored, as is a row whose `record_id` starts with `#`
   and any blank row. Dates are `YYYY-MM-DD` (in Excel, format the column as Text). Times are 24-hour (`9:30` and
@@ -299,7 +330,7 @@ Each `jurisdictions.<slug>` entry may carry, besides `name`, `short_name` and `s
 
 A key that is absent keeps the set-wide value, so a config without these keys builds byte-identical feeds. Time zones
 are per record (the CSV `timezone` column), so they need no override. `x_prefix`, `uid_domain`, `method`,
-`refresh_interval` and `detail` stay set-wide. An override (or a `uid_namespace`) for a jurisdiction slug that has no records in the input is a hard error, not ignored
+`refresh_interval`, `detail` and `size_label_kinds` stay set-wide. An override (or a `uid_namespace`) for a jurisdiction slug that has no records in the input is a hard error, not ignored
 (it is probably a typo). Because the namespace is part of every UID, changing it re-issues every event of that
 jurisdiction: set it once, to the value already in use if the jurisdiction is already published.
 
