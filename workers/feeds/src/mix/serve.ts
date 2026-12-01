@@ -3,7 +3,7 @@
  *
  * Never an empty or partial calendar on error (clients delete events missing from a 200 but keep their last
  * copy on an error). The ETag depends on the index only, so a conditional request costs no source reads.
- * The code never writes to the console (Workers Logs is on, see wrangler.toml and README), no Cache API,
+ * The code never writes to the console itself (the one request log line lives in requestlog.ts), no Cache API,
  * no storage access before the URL passes the grammar check.
  */
 

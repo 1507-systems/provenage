@@ -12,12 +12,21 @@ binding = "FEEDS"
 # Placeholder: the maintainer creates this bucket. The name is never exposed in responses.
 bucket_name = "provenage-feeds"
 
-# Logging is ON so problems can be troubleshot. Workers Logs keeps each request's URL and path
-# (for Provenage the path is the calendar address, so it includes the visitor's choices), kept
-# for the plan's retention (7 days on Workers Paid). Query strings are redacted. Cloudflare does not
-# publish the full field list of these events, so no promise is made about them (see README). The src/ code still must not call console.*;
-# the test suite fails if it does.
+# Logging is ON so problems can be troubleshot, but visitor IP addresses are NOT stored. Cloudflare's
+# automatic invocation logs are OFF because they record request headers (including the visitor's IP
+# address, country and user-agent). Instead the code writes exactly one structured line per request
+# (src/requestlog.ts): method, route class, status, duration, outcome hints, and a truncated user-agent. It never
+# holds the IP, cookies, authorization, the query string or exception messages. Cloudflare still attaches
+# the request url and path to each event (for Provenage the path is the calendar address, so it includes the
+# visitor's choices), kept for the plan's retention (7 days on Workers Paid). Query strings are redacted.
+# The test suite enforces all of this.
 [observability]
 enabled = true
 head_sampling_rate = 1
 redact_query_string = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+redact_query_string = true
+invocation_logs = false
