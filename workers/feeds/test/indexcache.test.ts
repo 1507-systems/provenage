@@ -201,4 +201,11 @@ describe('privacy', () => {
     expect(text).toMatch(/head_sampling_rate\s*=\s*1\b/);
     expect(text).toMatch(/redact_query_string\s*=\s*true/);
   });
+
+  it('wrangler.toml leaves invocation logs at their default (no [observability.logs] block)', () => {
+    const files = (import.meta as any).glob('../wrangler.toml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const text = Object.values(files)[0];
+    expect(text).not.toMatch(/^\s*\[observability\.logs\]/m);
+    expect(text).not.toMatch(/invocation_logs\s*=\s*false/);
+  });
 });

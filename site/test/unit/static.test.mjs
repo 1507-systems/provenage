@@ -123,3 +123,12 @@ test('hide test data: native labelled checkbox beside the Choose meetings headin
   assert.match(css, /\.picker-head \{[^}]*display: flex[^}]*justify-content: space-between/);
   assert.match(app, /j\.dev && hideActive\(\)/);
 });
+
+test('privacy log paragraph makes no untested claim about Cloudflare logs, and both copies match', () => {
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const paras = html.match(/<p>Requests to api\.1507\.systems are recorded[^]*?<\/p>/g) || [];
+  assert.equal(paras.length, 2);
+  assert.equal(paras[0], paras[1]);
+  assert.ok(!/In our tests/i.test(paras[0]));
+  assert.ok(paras[0].includes('we make no promise about it'));
+});

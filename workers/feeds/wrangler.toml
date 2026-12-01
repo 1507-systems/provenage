@@ -14,8 +14,8 @@ bucket_name = "provenage-feeds"
 
 # Logging is ON so problems can be troubleshot. Workers Logs keeps each request's URL and path
 # (for Provenage the path is the calendar address, so it includes the visitor's choices), kept
-# for the plan's retention (7 days on Workers Paid). Query strings are redacted. No IP address
-# field was seen in stored events (see README). The src/ code still must not call console.*;
+# for the plan's retention (7 days on Workers Paid). Query strings are redacted. Cloudflare does not
+# publish the full field list of these events, so no promise is made about them (see README). The src/ code still must not call console.*;
 # the test suite fails if it does.
 [observability]
 enabled = true

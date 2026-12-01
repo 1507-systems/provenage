@@ -235,8 +235,7 @@ to three months. The shared router in front of the Worker stores one record per 
 (method, path, status, timing, datacentre, country, calendar app name and whether a rate limit was hit); the path is the
 calendar address, so it contains the selection. It stores no IP address and no query string. The Worker also has
 Cloudflare Workers Logs on: each event holds the request URL and path (query string redacted), kept 7 days on the paid
-plan. In saved probe events no IP address field was present, but Cloudflare does not publish a full field list, so we do
-not promise more. No account ties an address to a person, and a self-hosted copy avoids these records. What remains
+plan. Cloudflare does not publish the full field list of these events, so we make no promise about what else they hold. No account ties an address to a person, and a self-hosted copy avoids these records. What remains
 outside its control: Cloudflare, which runs the service, and GitHub Pages, which hosts the builder page, handle
 ordinary request data (IP address, requested path) and may keep some of it; the per-IP abuse limit counts requests by
 IP address only, never by calendar address; and a subscriber's calendar service keeps the address it was given. GitHub
