@@ -131,5 +131,5 @@ test('privacy log paragraph states what both logs hold, and both copies match', 
   assert.equal(paras[0], paras[1]);
   assert.ok(!/In our tests/i.test(paras[0]));
   assert.ok(!paras[0].includes('no promise'));
-  assert.ok(paras[0].includes('neither place keeps your IP address; a few hours of earlier server logs that did will be deleted by 8 December 2026'));
+  assert.ok(paras[0].includes('Neither place keeps your IP address. Our server&rsquo;s log did for about 20 minutes on 1 December 2026 (UTC)'));
 });
