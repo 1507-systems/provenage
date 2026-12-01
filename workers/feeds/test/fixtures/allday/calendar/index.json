@@ -1,0 +1,69 @@
+{
+ "aliases": {
+  "bodies": {},
+  "jurisdictions": {}
+ },
+ "feeds": [
+  {
+   "body": "all",
+   "body_name": null,
+   "cancelled": 1,
+   "events": 5,
+   "href": "delta-town/all.ics",
+   "jurisdiction": "delta-town",
+   "key": "calendar/delta-town/all.ics",
+   "kind": "combined",
+   "sha256": "fb6b3d518512f9b0e44bf7ecd6521d1d3a021c2918fde0d3bf596abaf5f4c615",
+   "size": 3101,
+   "title": "Delta Town: All meetings"
+  },
+  {
+   "body": "delta-board",
+   "body_name": "Delta Board",
+   "cancelled": 1,
+   "events": 5,
+   "href": "delta-town/delta-board.ics",
+   "jurisdiction": "delta-town",
+   "key": "calendar/delta-town/delta-board.ics",
+   "kind": "body",
+   "sha256": "224a2e90fabdc349ae42297ced5195ba23c1170c18549f58982839887c389b0a",
+   "size": 3100,
+   "title": "Delta Town: Delta Board"
+  },
+  {
+   "body": "quiet-board",
+   "body_name": "Quiet Board",
+   "cancelled": 0,
+   "declared": true,
+   "events": 0,
+   "href": "delta-town/quiet-board.ics",
+   "jurisdiction": "delta-town",
+   "key": "calendar/delta-town/quiet-board.ics",
+   "kind": "body",
+   "sha256": "c6b84eb48c3ee93879ce4f98a7a5ce20a03a4d6a2277f3b90850c92e281f4479",
+   "size": 653,
+   "title": "Delta Town: Quiet Board"
+  }
+ ],
+ "generated_at": "2026-03-01T06:00:00Z",
+ "jurisdictions": {
+  "delta-town": {
+   "name": "Delta Town",
+   "short_name": "Delta",
+   "status": "live"
+  }
+ },
+ "mix": {
+  "issue_max_bytes": 2000000,
+  "max_refs": 32,
+  "max_selection_bytes": 1536,
+  "path": "mix/v1/",
+  "version": 1
+ },
+ "schema": "provenage-calendar-index/1",
+ "totals": {
+  "cancelled": 1,
+  "events": 5,
+  "feeds": 3
+ }
+}

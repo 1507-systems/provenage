@@ -1,7 +1,8 @@
 """Regenerate the /mix/v1/ test fixtures with the real feed builder (synthetic, fictional data only).
 
 Usage (from the repository root):  PYTHONPATH=packages/meeting-ics python3 workers/feeds/scripts/gen_mix_fixtures.py
-Writes workers/feeds/test/fixtures/calendar/... and calendar/index.json. CI regenerates into a temporary
+Writes workers/feeds/test/fixtures/calendar/... and calendar/index.json, and allday/calendar/... (all-day events and
+a declared empty body). CI regenerates into a temporary
 directory and fails if the committed fixtures differ, so they never drift from the builder.
 """
 import json
@@ -53,6 +54,33 @@ def build():
     return build_feedset(records(), OPTS, None, NAMES, meta)
 
 
+def allday_records():
+    """A third fictional place with every non-timed shape: all-day, date-only, a multi-day timed meeting, a two-day
+    date-only meeting and a moved meeting. It also declares a body that has no meetings."""
+    def r(rid, **kw):
+        d = rec("delta-town", rid, "Delta Board", "delta-board", "2026-03-10", "09:00", "Regular Meeting")
+        d.update(kw)
+        return {k: v for k, v in d.items() if v is not None}
+    return [
+        r("D1"),
+        r("D2", meeting_type="Open House", date="2026-03-12", start_time=None, time_basis="all-day"),
+        r("D3", meeting_type="Budget Retreat", date="2026-03-18", start_time=None, time_basis="date-only",
+          end_date="2026-03-19", time_text="March 18-19, 8:00am-3:00pm"),
+        r("D4", meeting_type="Planning Workshop", date="2026-03-24", end_date="2026-03-25", end_time="16:00"),
+        r("D5", meeting_type="Special Meeting", date="2026-03-26", status="moved", moved_to="2026-04-02",
+          links={"notice": "https://delta.example/notice/5"}),
+    ]
+
+
+def build_allday():
+    from meeting_ics.feedset import SetMeta
+    meta = SetMeta({"delta-town": "Delta"}, {}, {"bodies": {}, "jurisdictions": {}},
+                   bodies={"delta-town": {"delta-board": "Delta Board", "quiet-board": "Quiet Board"}},
+                   timezones={"delta-town": "America/Denver"})
+    opts = BuildOptions(uid_domain="example.org", dtstamp_basis="last_modified", end_basis_line=True)
+    return build_feedset(allday_records(), opts, None, {"delta-town": "Delta Town"}, meta)
+
+
 def fold_vectors():
     inputs = ["", "short", "x" * 75, "x" * 76, "x" * 150, "x" * 151, "SUMMARY:" + "\u00e9" * 40,
               "\u00e9" * 37 + "ab", "\u00e9" * 38, "a" + "\u20ac" * 30, "\U0001f600" * 20, "a" * 74 + "\U0001f600",
@@ -62,6 +90,8 @@ def fold_vectors():
 
 def main(out):
     write_feedset(build(), out, overwrite=True)
+    # Non-timed and empty feeds, kept apart from the main set so the existing fixtures and tests are untouched.
+    write_feedset(build_allday(), os.path.join(out, "allday"), overwrite=True)
     with open(os.path.join(out, "fold-vectors.json"), "w", encoding="utf-8") as fh:
         json.dump(fold_vectors(), fh, indent=1, ensure_ascii=True)
         fh.write("\n")

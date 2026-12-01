@@ -20,9 +20,9 @@ from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional, Tuple
 
 from . import check
-from .build import BuildOptions, build_with_report
+from .build import BuildOptions, build_empty, build_with_report
 from .ledger import Ledger, atomic_write
-from .validate import SLUG_RE, UID_NAMESPACE_RE, validate_records  # noqa: F401  (SLUG_RE re-exported for callers)
+from .validate import SLUG_RE, UID_NAMESPACE_RE, _Rec, validate_records  # noqa: F401  (SLUG_RE re-exported)
 
 COMBINED_SLUG = "all"
 INDEX_KEY = "calendar/index.json"
@@ -32,8 +32,9 @@ MAX_SHORT_NAME = 40
 STATUSES = ("live", "dev")
 # Build options a jurisdiction may override (the rest stay set-wide). Only keys actually given are overridden.
 OVERRIDE_KEYS = ("prodid", "calendar_description", "default_duration", "default_duration_hours",
-                 "default_duration_minutes", "end_rules")
-ENTRY_KEYS = {"name", "short_name", "status", "uid_namespace"} | set(OVERRIDE_KEYS)
+                 "default_duration_minutes", "end_rules", "dtstamp_basis")
+# "timezone" and "bodies" declare the bodies a jurisdiction has, so a body with no meetings still gets a feed.
+ENTRY_KEYS = {"name", "short_name", "status", "uid_namespace", "timezone", "bodies"} | set(OVERRIDE_KEYS)
 # Published in the index so consumers (the builder page, the /mix/ route) read limits from data, not code.
 MIX = {"issue_max_bytes": 2000000, "max_refs": 32, "max_selection_bytes": 1536, "path": "mix/v1/", "version": 1}
 
@@ -49,6 +50,7 @@ class FeedFile:
     title: str                # the X-WR-CALNAME value
     events: int
     cancelled: int
+    declared: bool = False    # a declared body or jurisdiction with no meetings listed now (events is 0)
 
 
 @dataclass
@@ -69,6 +71,10 @@ class SetMeta:
     # Optional per-jurisdiction overrides; a jurisdiction absent here uses the set-wide values.
     uid_namespaces: Dict[str, str] = field(default_factory=dict)   # replaces the records' uid_namespace
     overrides: Dict[str, dict] = field(default_factory=dict)       # BuildOptions field -> value (normalised)
+    # Declared bodies: jurisdiction -> {body slug: display name}, and the jurisdiction's IANA zone (needed to write
+    # the VTIMEZONE of a feed that has no events).
+    bodies: Dict[str, Dict[str, str]] = field(default_factory=dict)
+    timezones: Dict[str, str] = field(default_factory=dict)
 
 
 def _empty_aliases() -> dict:
@@ -112,6 +118,29 @@ def _parse_overrides(slug, entry) -> dict:
     return out
 
 
+def _check_timezone(slug, tz):
+    errs = []
+    _Rec("", None, errs).timezone(tz)
+    if errs:
+        raise ValueError("jurisdictions.%s.timezone: %s" % (slug, errs[0].message))
+
+
+def _parse_bodies(slug, raw) -> Dict[str, str]:
+    if not isinstance(raw, dict):
+        raise ValueError('jurisdictions.%s.bodies must be an object like {"city-council": {"name": "City Council"}}'
+                         % slug)
+    out = {}
+    for b, entry in raw.items():
+        if not _is_slug(b) or b == COMBINED_SLUG:
+            raise ValueError("jurisdictions.%s.bodies: key %r must be a body slug (lowercase letters, digits, single "
+                             "hyphens; 'all' is reserved)" % (slug, b))
+        if not isinstance(entry, dict) or set(entry) != {"name"}:
+            raise ValueError('jurisdictions.%s.bodies.%s must be an object with only "name"' % (slug, b))
+        _check_name("%s.bodies.%s" % (slug, b), entry["name"])
+        out[b] = entry["name"]
+    return out
+
+
 def _parse_aliases(raw) -> dict:
     out = _empty_aliases()
     if raw is None:
@@ -149,6 +178,8 @@ def load_set_meta(d) -> Tuple[BuildOptions, Dict[str, str], SetMeta]:
     statuses: Dict[str, str] = {}
     uid_namespaces: Dict[str, str] = {}
     overrides: Dict[str, dict] = {}
+    bodies: Dict[str, Dict[str, str]] = {}
+    timezones: Dict[str, str] = {}
     if raw is not None:
         if not isinstance(raw, dict):
             raise ValueError('jurisdictions must be an object like {"demo-town": {"name": "Demo Town"}}')
@@ -165,6 +196,15 @@ def load_set_meta(d) -> Tuple[BuildOptions, Dict[str, str], SetMeta]:
             if "uid_namespace" in entry:
                 _check_namespace(slug, entry["uid_namespace"])
                 uid_namespaces[slug] = entry["uid_namespace"]
+            if "bodies" in entry:
+                if "timezone" not in entry:
+                    raise ValueError("jurisdictions.%s: bodies needs timezone too (the zone of an empty feed)" % slug)
+                bodies[slug] = _parse_bodies(slug, entry["bodies"])
+            if "timezone" in entry:
+                if "bodies" not in entry:
+                    raise ValueError("jurisdictions.%s: timezone is only for declared bodies; add bodies" % slug)
+                _check_timezone(slug, entry["timezone"])
+                timezones[slug] = entry["timezone"]
             ov = _parse_overrides(slug, entry)
             if ov:
                 overrides[slug] = ov
@@ -182,7 +222,7 @@ def load_set_meta(d) -> Tuple[BuildOptions, Dict[str, str], SetMeta]:
     opts = BuildOptions.from_dict(d)
     for slug, ov in overrides.items():  # fail at load time, naming the jurisdiction, not mid-build
         _validate_override(slug, replace(opts, **ov))
-    return opts, names, SetMeta(short_names, statuses, aliases, uid_namespaces, overrides)
+    return opts, names, SetMeta(short_names, statuses, aliases, uid_namespaces, overrides, bodies, timezones)
 
 
 def _validate_override(slug, o: BuildOptions) -> None:
@@ -202,11 +242,17 @@ def _check_meta(meta: SetMeta, names: Dict[str, str], present: set) -> None:
         if v not in STATUSES:
             raise ValueError("jurisdictions.%s.status must be one of: %s" % (slug, ", ".join(STATUSES)))
     _parse_aliases(meta.aliases)
+    for slug, bodies in meta.bodies.items():
+        if slug not in meta.timezones:
+            raise ValueError("jurisdictions.%s: bodies needs timezone too" % slug)
+        _check_timezone(slug, meta.timezones[slug])
+        _parse_bodies(slug, {b: {"name": n} for b, n in bodies.items()})
+    declared = set(meta.bodies)
     for kind, m in (("uid_namespace", meta.uid_namespaces), ("override", meta.overrides)):
         for slug in m:
             if not _is_slug(slug):
                 raise ValueError("jurisdictions: key %r must be a slug" % (slug,))
-            if slug not in present:
+            if slug not in present and slug not in declared:
                 raise ValueError("jurisdictions.%s has a %s but no records in this set (misspelt slug?)"
                                  % (slug, kind))
     for slug, ns in meta.uid_namespaces.items():
@@ -301,9 +347,13 @@ def _check_routing(records, opts):
 
 def _entry(f: FeedFile) -> dict:
     j, b = f.jurisdiction, f.body
-    return {"body": b, "body_name": f.body_name, "cancelled": f.cancelled, "events": f.events,
+    entry = {"body": b, "body_name": f.body_name, "cancelled": f.cancelled, "events": f.events,
             "href": "%s/%s.ics" % (j, b), "jurisdiction": j, "key": f.key, "kind": f.kind,
             "sha256": hashlib.sha256(f.data).hexdigest(), "size": len(f.data), "title": f.title}
+    # Only a declared feed with nothing listed carries the flag, so every other entry is unchanged.
+    if f.declared:
+        entry["declared"] = True
+    return entry
 
 
 def _check_aliases(aliases: dict, keys: set, jurisdictions: set) -> None:
@@ -338,45 +388,67 @@ def build_feedset(records, options: Optional[BuildOptions] = None, ledger: Optio
     records = validate_records(records)  # rejects empty input and every bad record
     _check_routing(records, opts)
     _check_meta(meta, names, {r.jurisdiction_slug for r in records})
+    for j in meta.bodies:
+        if j not in names:
+            raise ValueError("jurisdictions.%s: declared bodies need a jurisdiction name" % j)
     j_opts = {}
     for slug, ov in meta.overrides.items():
         j_opts[slug] = replace(opts, **ov)
         _validate_override(slug, j_opts[slug])
     work = Ledger(copy.deepcopy(ledger.entries) if ledger is not None else None)
 
-    records = sorted(records, key=lambda r: (r.date, r.start_time, _uid(r, opts)))
+    records = sorted(records, key=lambda r: (r.date, r.start_time or "", _uid(r, opts)))
+    for (j, b), name in sorted({(r.jurisdiction_slug, r.body_slug): r.body for r in records}.items()):
+        declared_name = meta.bodies.get(j, {}).get(b)
+        if declared_name is not None and declared_name != name:
+            raise ValueError("body_slug '%s' in '%s' is declared as %r but its records say %r"
+                             % (b, j, declared_name, name))
     by_j: Dict[str, Dict[str, list]] = {}
     for r in records:
         by_j.setdefault(r.jurisdiction_slug, {}).setdefault(r.body_slug, []).append(r)
 
     feeds: List[FeedFile] = []
     bumped: List[str] = []
-    for j in sorted(by_j):
+    year = int(max(r.retrieved_at for r in records)[:4])   # data year, not the wall clock: repeatable bytes
+    all_j = sorted(set(by_j) | set(meta.bodies))
+    for j in all_j:
         jn = names.get(j, j)
         jopts = j_opts.get(j, opts)
-        for b in sorted(by_j[j]):
-            recs = by_j[j][b]
-            title = "%s: %s" % (jn, recs[0].body)
-            data, rep = build_with_report(recs, replace(jopts, calendar_name=title), work)
-            bumped += rep["bumped"]
-            feeds.append(FeedFile("calendar/%s/%s.ics" % (j, b), data, "body", j, b, recs[0].body, title,
-                                  rep["events"], rep["cancelled"]))
+        declared = meta.bodies.get(j, {})
+        for b in sorted(set(by_j.get(j, {})) | set(declared)):
+            recs = by_j.get(j, {}).get(b)
+            if recs:
+                title = "%s: %s" % (jn, recs[0].body)
+                data, rep = build_with_report(recs, replace(jopts, calendar_name=title), work)
+                bumped += rep["bumped"]
+                feeds.append(FeedFile("calendar/%s/%s.ics" % (j, b), data, "body", j, b, recs[0].body, title,
+                                      rep["events"], rep["cancelled"]))
+            else:   # declared, nothing listed now
+                title = "%s: %s" % (jn, declared[b])
+                data = build_empty(replace(jopts, calendar_name=title), meta.timezones[j], year)
+                feeds.append(FeedFile("calendar/%s/%s.ics" % (j, b), data, "body", j, b, declared[b], title, 0, 0,
+                                      True))
         everything = [r for r in records if r.jurisdiction_slug == j]
         title = "%s: All meetings" % jn
-        data, rep = build_with_report(everything, replace(jopts, calendar_name=title), work)
-        feeds.append(FeedFile("calendar/%s/%s.ics" % (j, COMBINED_SLUG), data, "combined", j, COMBINED_SLUG, None,
-                              title, rep["events"], rep["cancelled"]))
+        if everything:
+            data, rep = build_with_report(everything, replace(jopts, calendar_name=title), work)
+            feeds.append(FeedFile("calendar/%s/%s.ics" % (j, COMBINED_SLUG), data, "combined", j, COMBINED_SLUG,
+                                  None, title, rep["events"], rep["cancelled"]))
+        else:
+            data = build_empty(replace(jopts, calendar_name=title), meta.timezones[j], year)
+            feeds.append(FeedFile("calendar/%s/%s.ics" % (j, COMBINED_SLUG), data, "combined", j, COMBINED_SLUG,
+                                  None, title, 0, 0, True))
     feeds.sort(key=lambda f: f.key)
 
     for f in feeds:
-        errors, _ = check.validate(f.data, f.events)
+        errors, _ = check.validate(f.data, f.events, allow_empty=f.declared)
         if errors:
             raise ValueError("built feed %s failed validation: %s" % (f.key, "; ".join(errors)))
 
     combined = [f for f in feeds if f.kind == "combined"]
-    _check_aliases(meta.aliases, {f.key for f in feeds if f.kind == "body"}, set(by_j))
+    _check_aliases(meta.aliases, {f.key for f in feeds if f.kind == "body"}, set(all_j))
     jurisdictions = {}
-    for j in sorted(by_j):
+    for j in all_j:
         full = names.get(j, j)
         if j not in meta.short_names and len(full) > MAX_SHORT_NAME:
             raise ValueError("jurisdictions.%s: name is over %d characters; set short_name" % (j, MAX_SHORT_NAME))

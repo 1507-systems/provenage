@@ -5,7 +5,8 @@
   build-set --input IN --config SET.json --ledger LEDGER --out DIR [--overwrite] [--adapter NAME --uid-namespace NS]
             [--retrieved-at TS|now]
   validate  --input IN [--adapter NAME --uid-namespace NS] [--retrieved-at TS|now]
-  check-feed FILE [--expect-events N]
+  check-feed FILE [--expect-events N] [--allow-empty]
+  to-json   --adapter NAME --uid-namespace NS --input IN --output OUT.json [--retrieved-at TS|now]
   template  [--output PATH]
 
 --uid-namespace is required with --adapter. --retrieved-at (UTC YYYY-MM-DDTHH:MM:SSZ, or now) fills blank
@@ -15,17 +16,24 @@ meeting_ics.adapters (e.g. a module you wrote), in which case it is that source'
 --config is a JSON object of BuildOptions fields (prodid, uid_domain, default_duration (ISO 8601, e.g. PT90M) or
 default_duration_hours|_minutes, end_rules,
 x_prefix, detail, calendar_name, calendar_description, method, refresh_interval,
-size_label_kinds). Unknown keys are an error.
-end_rules entries: [substring, "HH:MM"] or {"match":..,"end_local":..,"basis":..}.
+size_label_kinds, dtstamp_basis, end_basis_line). Unknown keys are an error.
+end_rules entries: [substring, "HH:MM"], {"match":..,"end_local":..,"basis":..} or, for one body,
+{"body_slug":..,"duration_minutes":..,"basis":..} (checked before the substring rules).
 
 build-set groups records by jurisdiction_slug and body_slug (both required) and writes DIR/calendar/<j>/<b>.ics,
 DIR/calendar/<j>/all.ics and DIR/calendar/index.json with one shared ledger. --config must set uid_domain and may
 add jurisdictions: {slug: {"name": ...}} for feed titles; calendar_name is not allowed. A jurisdiction entry may also
-carry uid_namespace, prodid, calendar_description, default_duration* and end_rules, which override the set-wide
-values for that jurisdiction only. --input may be repeated (build-set and validate) to read several files.
+carry uid_namespace, prodid, calendar_description, default_duration*, end_rules and dtstamp_basis, which override
+the set-wide values for that jurisdiction only. It may also declare its bodies with timezone and bodies ({slug:
+{"name": ...}}): a declared body with no meetings listed still gets a feed (no events, the zone's VTIMEZONE) and an
+index entry with "events": 0 and "declared": true. --input may be repeated (build-set and validate) to read several
+files.
 
-check-feed checks a built .ics (strict parse, structure, escapes, no ATTENDEE) and exits 0 (ok), 1 (problems found)
-or 2 (unreadable file). template writes the CSV header row for the csv_template adapter to stdout or --output.
+check-feed checks a built .ics (strict parse, structure, escapes, no ATTENDEE, all-day dates) and exits 0 (ok), 1
+(problems found) or 2 (unreadable file). A feed with no events is a problem unless --allow-empty is given (for a body
+declared in the set config that has nothing listed). to-json converts a source file (such as a CSV) to the records
+JSON, {"schema_version": 2, "records": [...]}, with the same validation as `validate`. template writes the
+CSV header row for the csv_template adapter to stdout or --output.
 
 Exit codes: 0 ok, 2 any error (invalid input, unreadable file, bad usage). Nothing is written on an error.
 Input problems print one `<path>: <message>` line each to stderr, then a summary line.
@@ -41,7 +49,7 @@ import sys
 from . import check, feedset
 from .build import BuildOptions, build_with_report
 from .ledger import Ledger, atomic_write
-from .validate import RecordError, load_input, validate_records
+from .validate import SCHEMA_VERSION, RecordError, load_input, records_to_data, validate_records
 
 
 def load_records(input_path, adapter=None, uid_namespace=None, retrieved_at=None):
@@ -140,7 +148,7 @@ def _validate(a):
 def _check_feed(a):
     with open(a.file, "rb") as f:
         data = f.read()
-    errors, notes = check.validate(data, a.expect_events)
+    errors, notes = check.validate(data, a.expect_events, a.allow_empty)
     try:
         events = len(check.parse_ics(data).events)
     except check.IcsFormatError:
@@ -151,6 +159,16 @@ def _check_feed(a):
         print("NOTE: " + n)
     print("%s: events=%d failures=%d" % (a.file, events, len(errors)))
     return 1 if errors else 0
+
+
+def _to_json(a):
+    if not a.adapter:
+        raise ValueError("--adapter is required for to-json")
+    records = validate_records(load_records(a.input, a.adapter, a.uid_namespace, a.retrieved_at))
+    text = json.dumps({"schema_version": SCHEMA_VERSION, "records": records_to_data(records)}, indent=1,
+                      ensure_ascii=False) + "\n"
+    atomic_write(a.output, text.encode("utf-8"))   # after validation, so nothing is written on an error
+    print("ok records=%d" % len(records))
 
 
 def _template(a):
@@ -204,7 +222,16 @@ def main(argv=None):
     c = sub.add_parser("check-feed", help="check a built .ics file; exit 1 if it has problems")
     c.add_argument("file")
     c.add_argument("--expect-events", type=int, metavar="N")
+    c.add_argument("--allow-empty", action="store_true",
+                   help="accept a feed with no events (a declared body with nothing listed)")
     c.set_defaults(func=_check_feed, tail="")
+    j = sub.add_parser("to-json", help="convert a source file (e.g. a CSV) to records JSON, with the same checks")
+    j.add_argument("--input", required=True)
+    j.add_argument("--output", required=True)
+    j.add_argument("--adapter", help="required (e.g. csv_template)")
+    j.add_argument("--uid-namespace", help="required with --adapter; prefix of every UID")
+    j.add_argument("--retrieved-at", help=RETRIEVED_HELP)
+    j.set_defaults(func=_to_json, tail="input is invalid")
     t = sub.add_parser("template", help="write the CSV template header row (stdout, or --output PATH)")
     t.add_argument("--output")
     t.set_defaults(func=_template, tail="")

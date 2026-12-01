@@ -12,6 +12,10 @@ Rules for the person who owns the file:
     minutes_, video_). The size is whole bytes (98655037, no units or separators); the type is a media type such as
     application/pdf. A size needs the matching *_url. They may be left out of the header entirely.
   - join_url is the video-meeting link; dial_in is free text, as published.
+  - Optional columns for other kinds of meeting (leave them out of the header if unused): time_basis (`timed`, the
+    default, `all-day` or `date-only`; start_time must then be blank), end_date (last day of a multi-day meeting;
+    a timed one also needs end_time), time_text (the time exactly as published), status_basis, notice_url, note,
+    moved_to (status `moved`) and unlisted_since (status `unlisted`).
   - Header names are exact. A column whose name starts with # is ignored, and so is a row whose record_id starts
     with #. Optional columns may be left out of the header entirely. Blank rows are skipped.
   - Times are 24-hour (18:00; 9:30 and 18:00:00 are also accepted). Dates are YYYY-MM-DD (in Excel format the
@@ -27,7 +31,7 @@ import csv
 import io
 import re
 
-from ..model import LINK_INFO_KEYS, LINK_KEYS, MeetingRecord
+from ..model import INPUT_LINK_KEYS, LINK_KEYS, MeetingRecord
 from ..validate import ERROR_CAP, RecordError, _Rec, validate_record
 
 TEMPLATE_COLUMNS = ("record_id", "jurisdiction_slug", "body_slug", "body_name", "meeting_type", "date", "start_time",
@@ -37,9 +41,15 @@ REQUIRED_COLUMNS = ("record_id", "jurisdiction_slug", "body_slug", "body_name", 
                     "timezone", "status")
 # Optional per-link size columns, accepted in the header but not in the shipped template header row:
 # <kind>_size_bytes and <kind>_media_type for each link kind (packet_size_bytes, packet_media_type, ...).
-INFO_COLUMNS = tuple("%s_%s" % (k, i) for k in LINK_KEYS for i in LINK_INFO_KEYS)
-_INFO_COLUMNS = {"%s_%s" % (k, i): (k, i) for k in LINK_KEYS for i in LINK_INFO_KEYS}
-_URL_COLUMNS = {key + "_url": key for key in LINK_KEYS}   # portal_url -> portal
+_INFO_KEYS = ("size_bytes", "media_type")
+INFO_COLUMNS = tuple("%s_%s" % (k, i) for k in LINK_KEYS for i in _INFO_KEYS)
+_INFO_COLUMNS = {"%s_%s" % (k, i): (k, i) for k in LINK_KEYS for i in _INFO_KEYS}
+_URL_COLUMNS = {key + "_url": key for key in INPUT_LINK_KEYS}   # portal_url -> portal, notice_url -> notice
+# Optional columns for all-day, date-only and multi-day meetings and for source notes (schema 2). Like the size
+# columns they may be left out of the header; the shipped header row does not list them.
+V2_COLUMNS = ("time_basis", "end_date", "time_text", "status_basis", "notice_url", "note", "moved_to",
+              "unlisted_since")
+_NON_TIMED = ("all-day", "date-only")
 _SHORT_TIME = re.compile(r"^([0-9]):([0-5][0-9])(:00)?$")
 _LONG_TIME = re.compile(r"^([01][0-9]|2[0-3]):([0-5][0-9]):00$")
 _NOT_UTF8 = "is not UTF-8; in Excel use Save As > CSV UTF-8"
@@ -91,7 +101,7 @@ def _header(names):
         if name in seen:
             errs.append(RecordError("<header>", "duplicate column %r" % name))
         seen.add(name)
-        if name not in TEMPLATE_COLUMNS and name not in _INFO_COLUMNS:
+        if name not in TEMPLATE_COLUMNS and name not in _INFO_COLUMNS and name not in V2_COLUMNS:
             unknown.append(name)
         cols.append(name)
     if unknown:
@@ -164,7 +174,12 @@ def _convert_row(cells, cols, ignored_named, n, uid_namespace, retrieved_at, row
         return
     before = len(errs)
     blank = set()
+    for col in ("time_basis", "status_basis"):
+        if d.get(col):
+            d[col] = d[col].lower()
     for col in REQUIRED_COLUMNS:
+        if col == "start_time" and d.get("time_basis") in _NON_TIMED:
+            continue    # an all-day or date-only meeting has no start time; a value there is reported by validate
         if d.get(col) is None:
             errs.append(RecordError("row %d.%s" % (n, col), "is required"))
             blank.add(col)
@@ -189,7 +204,8 @@ def _convert_row(cells, cols, ignored_named, n, uid_namespace, retrieved_at, row
             rows[rid] = n
     rec = {"uid_namespace": uid_namespace, "provenance": {"adapter": "csv_template", "row": n}}
     for key in ("record_id", "jurisdiction_slug", "body_slug", "body_name", "meeting_type", "date", "start_time",
-                "end_time", "timezone", "status", "location", "retrieved_at"):
+                "end_time", "timezone", "status", "location", "retrieved_at", "time_basis", "end_date", "time_text",
+                "status_basis", "note", "moved_to", "unlisted_since"):
         if d.get(key) is not None:
             rec[key] = d[key]
     links = {k: d[c] for c, k in _URL_COLUMNS.items() if d.get(c) is not None}

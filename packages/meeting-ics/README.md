@@ -97,7 +97,7 @@ After an intended change to the builder, `python3 tests/regen_demo_town.py` rewr
 
 ## Input schema
 
-Input is a JSON array of records, or `{"records": [...], "schema_version": 1}`. It must contain at least one
+Input is a JSON array of records, or `{"records": [...], "schema_version": 1 or 2}`. Version 1 files stay valid and build exactly as before; the fields marked v2 below need no version number but are what `schema_version: 2` announces. It must contain at least one
 record: an empty input is refused, never built into an empty feed. `meeting_ics validate --input FILE` checks a
 file and prints every problem at once (`<path>: <message>`), so you can fix a file in one pass. `build` runs the
 same checks first and writes nothing if any fail. The validator is `meeting_ics/validate.py`; this table is
@@ -110,7 +110,7 @@ documentation of it.
 | `body_name` | string | one of `body_name` / `body` | Governing body, one line, max 200. `body` is the legacy name for the same field; give one, not both |
 | `meeting_type` | string | yes | One line, max 200 |
 | `date` | string | yes | Local date `YYYY-MM-DD`, a real date, year 1970 to 2100 |
-| `start_time` | string | yes | Local 24-hour `HH:MM` |
+| `start_time` | string or null | yes for a timed record | Local 24-hour `HH:MM`. Must be absent or null when `time_basis` is `all-day` or `date-only` |
 | `end_time` | string or null | no | Observed local end `HH:MM`. Must differ from the start. An end earlier than the start means after midnight and is accepted only if the meeting lasts at most 12 hours |
 | `end_basis` | string or null | no | Label for an observed end (default `source-observed`). Only together with `end_time`. Letters, digits, `. _ -`; max 64 |
 | `timezone` | string | yes | IANA name that exists in tz data, such as `America/Denver` |
@@ -118,8 +118,15 @@ documentation of it.
 | `retrieved_at` | string | yes | UTC `YYYY-MM-DDTHH:MM:SSZ`; becomes DTSTAMP |
 | `location` | string or null | no | Max 500, `\n` line breaks allowed |
 | `remote_access` | object or null | no | `{"join_url": http(s) URL or null, "dial_in": string or null}`. Shown in DESCRIPTION and part of the change hash. `{}` and all-null count as null |
-| `links` | object or null | no | `portal`, `agenda`, `packet`, `minutes`, `video`; each an http(s) URL (max 2048, with a host) or null |
-| `link_info` | object or null | no | Optional size and type of a linked document: `{"packet": {"size_bytes": 98655037, "media_type": "application/pdf"}}`. Keys are the link kinds above (all five are accepted); each needs its `links` entry set. `size_bytes` is an integer from 0 to 10^12 (no strings, fractions or booleans); `media_type` is `type/subtype` (lowercased; max 127). Either may be null. Shown in DESCRIPTION for the kinds in `size_label_kinds`; see "Size labels" below |
+| `links` | object or null | no | `portal`, `agenda`, `packet`, `minutes`, `video`, and (v2) `notice` (a cancellation or change notice); each an http(s) URL (max 2048, with a host) or null. A signed URL (expiring or credential query parameters) or a raw storage-host URL is an error |
+| `link_info` | object or null | no | Optional size and type of a linked document: `{"packet": {"size_bytes": 98655037, "media_type": "application/pdf"}}`. Keys are the link kinds above (all five are accepted); each needs its `links` entry set. `size_bytes` is an integer from 0 to 10^12 (no strings, fractions or booleans); `media_type` is `type/subtype` (lowercased; max 127). Either may be null. v2 adds `opens`: `"page"` or `"file"`; `"page"` makes the line read `Label (web page): <url>` for a link that is a page, not a download. Shown in DESCRIPTION for the kinds in `size_label_kinds`; see "Size labels" below |
+| `time_basis` | string | no (v2) | `timed` (default), `all-day` or `date-only`. A non-timed record has no `start_time` or `end_time` and is written as `DTSTART;VALUE=DATE` with an exclusive `DTEND;VALUE=DATE` (RFC 5545: the day after the last day). `date-only` means the source gave a day but no time; DESCRIPTION says so |
+| `end_date` | string or null | no (v2) | Last local day of a multi-day record, `YYYY-MM-DD`, 1 to 14 days after `date`. For a timed record it needs `end_time` as well |
+| `time_text` | string or null | no (v2) | The time exactly as the source printed it, one line, max 120. Shown in DESCRIPTION |
+| `status_basis` | string or null | no (v2) | Why the status is what it is: `source-status`, `source-title`, `source-notice`, `no-longer-listed`, `operator`. Not allowed with `scheduled_not_cancelled` |
+| `unlisted_since` | string or null | no (v2) | `YYYY-MM-DD`. Required with status `unlisted`, not allowed otherwise |
+| `moved_to` | string or null | no (v2) | `YYYY-MM-DD`. Required with status `moved`, not allowed otherwise |
+| `note` | string or null | no (v2) | One line quoted from the source, max 300. Shown in DESCRIPTION |
 | `documents` | array or null | no | `[{"kind": string, "url": URL or null, "publish_date": string or null}]`. Change hash only, never emitted |
 | `topics` | array or null | no | Strings; reserved, not emitted |
 | `provenance` | object or null | no | Free-form, carried, never inspected, emitted or hashed |
@@ -145,6 +152,8 @@ in the past, and `uid_domain` and the other build options.
 | `completed` | CONFIRMED | `<x_prefix>-LIFECYCLE:completed` | unchanged |
 | `postponed` | TENTATIVE | `<x_prefix>-LIFECYCLE:postponed` | prefixed `Postponed: ` |
 | `cancelled`, `canceled` (alias) | CANCELLED | none | prefixed `Cancelled: ` (never doubled; a source title already starting `Cancelled:` or `Canceled:` is normalised to one prefix); the event stays in the feed |
+| `unlisted` (v2) | TENTATIVE | `<x_prefix>-LIFECYCLE:unlisted` | prefixed `Unconfirmed: `. The source stopped listing the meeting but did not say it was cancelled. Needs `unlisted_since` |
+| `moved` (v2) | CANCELLED | `<x_prefix>-LIFECYCLE:moved` | prefixed `Moved: `. The source says it moved to another day. Needs `moved_to` |
 
 Statuses are lowercase. A record with a postponed meeting keeps its original date; if the source gives a new date,
 send `rescheduled`. SEQUENCE is driven only by the change hash, which includes the raw status string and
@@ -155,7 +164,7 @@ send `rescheduled`. SEQUENCE is driven only by the change hash, which includes t
 `prodid`; `uid_domain`; `default_duration` (the end time assumed when a record has none and no end rule matches; default 3 hours. In JSON: `"default_duration": "PT90M"` (an ISO 8601 / RFC 5545 duration, whole minutes), or `default_duration_hours` / `default_duration_minutes`; give only one). Set it shorter for a body whose meetings run back to back, so a meeting with an unknown end does not overlap the next one; `end_rules`, a list of
 (meeting_type substring, case-insensitive) to a fixed local end `"HH:MM"` or `{duration_minutes|end_local, basis}`,
 first match wins; `x_prefix` (default `X-MEETING-ICS`; a host project may set its own, for example `X-EXAMPLE`); `calendar_name`; `calendar_description` (X-WR-CALDESC); `method` (`"PUBLISH"`, the default, or null to omit METHOD); `refresh_interval` (an RFC 5545 duration such as `PT1H`, the default, `P1D` or `PT30M`, or null to omit the refresh hints); `detail`: `links` (implemented),
-`topics` and `full` (stubs that raise NotImplementedError, pending a design decision); `size_label_kinds` (list of link kinds whose DESCRIPTION line shows the document size, default `["packet"]`, `[]` for none; see "Size labels").
+`topics` and `full` (stubs that raise NotImplementedError, pending a design decision); `dtstamp_basis` (`retrieved_at`, the default, or `last_modified`: DTSTAMP then comes from the ledger entry, so republishing an unchanged event leaves its bytes alone; never hashed); `end_basis_line` (default false; when true, a timed event with no published end gets a DESCRIPTION line saying the end is an assumed duration); `size_label_kinds` (list of link kinds whose DESCRIPTION line shows the document size, default `["packet"]`, `[]` for none; see "Size labels").
 Options are validated before anything is built: a bad `uid_domain`, `x_prefix`, `prodid`, `method`,
 `refresh_interval` or end-rule `basis` (letters, digits, `. _ -`, max 64) is a `ValueError`, and `--config` rejects
 unknown keys so a misspelt or stray key fails instead of being ignored.
@@ -212,6 +221,10 @@ Check a built feed: `python3 -m meeting_ics check-feed feed.ics [--expect-events
 escapes, `REFRESH-INTERVAL` parameters, and that no ATTENDEE, ORGANIZER or RSVP appears. It prints `FAIL: ...` and
 `NOTE: ...` lines, then `<file>: events=N failures=M`, and exits 0 (clean), 1 (failures) or 2 (unreadable file).
 It does not evaluate time-zone offsets; the tests cross-check those with the `icalendar` library.
+
+A feed with no VEVENT is a problem for `check-feed` unless `--allow-empty` is given. That flag is for a body declared in the set config (`jurisdictions.<slug>.timezone` and `.bodies`, see "Feed sets") that has nothing listed.
+
+`python3 -m meeting_ics to-json --adapter csv_template --uid-namespace NS --input meetings.csv --output records.json` converts a source file to validated records JSON.
 
 `python3 -m meeting_ics template [--output PATH]` prints (or writes, refusing to overwrite) the header row of the
 CSV input template (read it back with `--adapter csv_template`, below).
@@ -320,6 +333,10 @@ feeds. `calendar_name` is not allowed. `--adapter` and
 its body feed and in `all.ics`; subscribing to both shows each meeting twice. Every built feed is run through
 `check-feed` before anything is written; `out/calendar` must be empty unless you pass `--overwrite`, and the ledger
 is saved last. Stdout is `feeds=N events=N cancelled=N sequence_bumped=<uids|none>`.
+
+#### Declared bodies and empty feeds
+
+`jurisdictions.<slug>` may carry `timezone` (an IANA name) and `bodies` (`{"parks-board": {"name": "Parks Board"}}`). A declared body with no records still gets a valid feed: the header and VTIMEZONE, no events, and a description saying nothing is listed. Its index entry has `events: 0` and `declared: true`, so a subscriber's calendar stays valid when a body has a quiet month. A config without these keys builds exactly as before.
 
 #### Several jurisdictions in one set
 

@@ -48,9 +48,10 @@ class TopLevel(Base):
         self.assertEqual((len(r), r[0].body, r[0].body_name), (1, "City Council", "City Council"))
         self.assertEqual(len(P({"records": [good()]})), 1)
         self.assertEqual(len(P({"schema_version": 1, "records": [good()]})), 1)
+        self.assertEqual(len(P({"schema_version": 2, "records": [good()]})), 1)
 
     def test_schema_version(self):
-        for v in (2, True, "1", 1.0):
+        for v in (3, True, "1", 1.0):   # 2 became valid with schema 2 (was in this list through 0.2.1)
             self.E({"schema_version": v, "records": [good()]}, "<input>.schema_version", "unsupported")
 
     def test_wrapper_errors(self):

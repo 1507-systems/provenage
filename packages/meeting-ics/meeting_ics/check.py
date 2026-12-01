@@ -19,6 +19,7 @@ LINE_RE = re.compile(r"^([A-Za-z0-9-]+)((?:;" + _PARAM + r")*):(.*)$", re.DOTALL
 _CONTROL = re.compile("[\x00-\x08\x0a-\x1f\x7f]")
 _LOCAL_DT = re.compile(r"^\d{8}T\d{6}$")
 _UTC_DT = re.compile(r"^\d{8}T\d{6}Z$")
+_DATE = re.compile(r"^\d{8}$")
 _OFFSET = re.compile(r"^[+-]\d{4}(\d{2})?$")
 _UID = re.compile(r"^\S+@\S+$")
 
@@ -207,9 +208,18 @@ def _dt(value: str) -> Optional[datetime.datetime]:
         return None
 
 
-def validate(data: bytes, expect_events: Optional[int] = None) -> Tuple[List[str], List[str]]:
+def _date(value: str) -> Optional[datetime.date]:
+    try:
+        return datetime.datetime.strptime(value, "%Y%m%d").date()
+    except ValueError:
+        return None
+
+
+def validate(data: bytes, expect_events: Optional[int] = None,
+             allow_empty: bool = False) -> Tuple[List[str], List[str]]:
     """Check a feed. Returns (errors, notes); no errors means the feed is well formed and safe to publish.
-    Octet-level problems are all reported, then parsing stops at the first structural problem."""
+    Octet-level problems are all reported, then parsing stops at the first structural problem. A feed with no
+    VEVENT is an error unless allow_empty is true (a body the operator declared, with nothing listed now)."""
     errors = _physical_problems(data)
     notes: List[str] = []
     try:
@@ -258,6 +268,8 @@ def validate(data: bytes, expect_events: Optional[int] = None) -> Tuple[List[str
 
     seen = set()
     events = cal.events
+    if cal.children and not events and not allow_empty:   # an empty VCALENDAR has its own error above
+        errors.append("VCALENDAR has no events (pass --allow-empty only for a body declared with nothing listed)")
     for ev in events:
         uid_p = _once(ev, "UID", errors, "VEVENT (line %d)" % ev.line)
         uid = uid_p.value if uid_p else "line %d" % ev.line
@@ -286,6 +298,14 @@ def validate(data: bytes, expect_events: Optional[int] = None) -> Tuple[List[str
             p = ev.all(pname)[0] if ev.all(pname) else None
             if p is None:
                 continue
+            if p.params.get("VALUE", "").upper() == "DATE":
+                # An all-day or date-only event: a bare date, no TZID (RFC 5545 3.3.4); DTEND is exclusive.
+                if "TZID" in p.params or not _DATE.match(p.value) or _date(p.value) is None:
+                    errors.append("%s: %s;VALUE=DATE must be a real date YYYYMMDD without a TZID, got %r"
+                                  % (uid, pname, p.value))
+                    continue
+                starts[pname] = ("DATE", _date(p.value))
+                continue
             tzid = p.params.get("TZID")
             if tzid is None or not _LOCAL_DT.match(p.value):
                 errors.append("%s: %s must be a local time with a TZID (not UTC-only or floating), got %r"
@@ -298,7 +318,9 @@ def validate(data: bytes, expect_events: Optional[int] = None) -> Tuple[List[str
                 errors.append("%s: %s is not a real date and time: %r" % (uid, pname, p.value))
         if "DTSTART" in starts and "DTEND" in starts:
             (z0, t0), (z1, t1) = starts["DTSTART"], starts["DTEND"]
-            if z0 == z1 and t0 and t1 and t1 <= t0:
+            if (z0 == "DATE") != (z1 == "DATE"):
+                errors.append("%s: DTSTART and DTEND must both be dates or both be date-times" % uid)
+            elif z0 == z1 and t0 and t1 and t1 <= t0:
                 errors.append("%s: DTEND is not after DTSTART" % uid)
 
     if expect_events is not None and len(events) != expect_events:

@@ -1,5 +1,6 @@
 """Build a VCALENDAR from MeetingRecords. Rules 1-13: see README.md.
 Deterministic: same records + same ledger => identical bytes."""
+import dataclasses
 import datetime
 import re
 from dataclasses import dataclass, field, fields
@@ -7,9 +8,9 @@ from typing import List, Optional, Tuple
 
 from .ical import esc, fold, ics_utc, vtimezone
 from .ledger import Ledger, sha
-from .model import LINK_KEYS, LINK_LABELS, STATUS_EMIT
+from .model import LINK_KEYS, LINK_LABELS, NOTICE_KEY, STATUS_EMIT
 from .sizes import label_suffix
-from .validate import validate_records
+from .validate import SLUG_RE, validate_records
 
 _UID_DOMAIN_RE = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?")
 _X_PREFIX_RE = re.compile(r"X-[A-Za-z0-9-]*[A-Za-z0-9]")
@@ -19,6 +20,8 @@ _DURATION_RE = re.compile(r"P(?!$)(?:(?P<w>[0-9]+)W|(?:(?P<d>[0-9]+)D)?(?:T(?=[0
 _CONTROL_RE = re.compile("[\x00-\x1f\x7f]")
 _CANCELLED_PREFIX_RE = re.compile(r"^\s*cancell?ed\s*:\s*", re.IGNORECASE)   # leading Cancelled: / Canceled: only
 MAX_BASIS = 64
+DTSTAMP_BASES = ("retrieved_at", "last_modified")
+EMPTY_FEED_NOTE = "No meetings currently listed by the source."
 
 
 def _duration_seconds(text):
@@ -47,6 +50,12 @@ class BuildOptions:
     # Link kinds whose DESCRIPTION line shows the document size (and PDF type, except for packets) when the record
     # has one, e.g. "Packet download (99 MB): <url>". Default: packets only. [] turns the labels off.
     size_label_kinds: Tuple[str, ...] = ("packet",)
+    # DTSTAMP is the record's retrieved_at ("retrieved_at", the default) or the ledger entry's last_modified
+    # ("last_modified", so a republish with no change leaves the bytes of an event alone). Never hashed.
+    dtstamp_basis: str = "retrieved_at"
+    # When true, a timed event whose end the source did not publish gets a DESCRIPTION line saying so, with the
+    # assumed length. Never hashed (DTEND and its basis already are).
+    end_basis_line: bool = False
 
     @classmethod
     def from_dict(cls, d):
@@ -89,11 +98,16 @@ class BuildOptions:
         for r in raw_rules:
             if isinstance(r, (list, tuple)):
                 rules.append(tuple(r))
+            elif isinstance(r, dict) and "match" in r and "body_slug" in r:
+                raise ValueError("an end_rules entry takes either \"match\" or \"body_slug\", not both, got %r"
+                                 % (r,))
             elif isinstance(r, dict) and "match" in r:
                 rules.append((r["match"], r))
+            elif isinstance(r, dict) and "body_slug" in r:
+                rules.append((None, r))     # a per-body rule; checked before the substring rules
             else:
                 raise ValueError("each end_rules entry must be [substring, rule] or an object with a \"match\" "
-                                 "key, got %r" % (r,))
+                                 "or \"body_slug\" key, got %r" % (r,))
         d["end_rules"] = rules
         if "size_label_kinds" in d:
             k = d["size_label_kinds"]
@@ -136,13 +150,23 @@ class BuildOptions:
             v = getattr(self, name)
             if v is not None and not isinstance(v, str):
                 raise ValueError("%s must be text or null" % name)
+        if self.dtstamp_basis not in DTSTAMP_BASES:
+            raise ValueError("dtstamp_basis must be one of: %s; got %r" % (", ".join(DTSTAMP_BASES),
+                                                                           self.dtstamp_basis))
+        if not isinstance(self.end_basis_line, bool):
+            raise ValueError("end_basis_line must be true or false, got %r" % (self.end_basis_line,))
         if not isinstance(self.end_rules, (list, tuple)):
             raise ValueError("end_rules must be a list, got %r" % (self.end_rules,))
         for i, item in enumerate(self.end_rules):
             if not (isinstance(item, (list, tuple)) and len(item) == 2):
                 raise ValueError("end_rules[%d] must be [substring, rule] or an object with a \"match\" key" % i)
             match, rule = item
-            if not isinstance(match, str) or not match:
+            if match is None:
+                slug = rule.get("body_slug") if isinstance(rule, dict) else None
+                if not (isinstance(slug, str) and len(slug) <= 64 and re.fullmatch(SLUG_RE, slug)):
+                    raise ValueError("end_rules[%d].body_slug must be a slug (lowercase letters, digits, single "
+                                     "hyphens), got %r" % (i, slug))
+            elif not isinstance(match, str) or not match:
                 raise ValueError("end_rules[%d] match must be non-empty text, got %r" % (i, match))
             if isinstance(rule, str):
                 rule = {"end_local": rule}
@@ -195,11 +219,20 @@ def _derive_end(rec, start_dt, opts):
     """Returns (end_dt, basis). Precedence: record.end_time > first matching end rule > default duration."""
     if rec.end_time:
         t = _hm(rec.end_time)
+        if rec.end_date:    # a multi-day meeting: the end is on end_date, so there is no overnight guess
+            end_day = datetime.datetime.strptime(rec.end_date, "%Y-%m-%d")
+            return end_day.replace(hour=t.hour, minute=t.minute), (rec.end_basis or "source-observed")
         end = start_dt.replace(hour=t.hour, minute=t.minute)
         return (end if end > start_dt else end + datetime.timedelta(days=1)), (rec.end_basis or "source-observed")
     low = (rec.meeting_type or "").lower()
-    for match, rule in opts.end_rules:
-        if match.lower() not in low:
+    slug = getattr(rec, "body_slug", None)
+    # Per-body rules (match is None) come first, then the substring rules in their given order.
+    ordered = [x for x in opts.end_rules if x[0] is None] + [x for x in opts.end_rules if x[0] is not None]
+    for match, rule in ordered:
+        if match is None:
+            if not slug or rule["body_slug"] != slug:
+                continue
+        elif match.lower() not in low:
             continue
         if isinstance(rule, str):
             rule = {"end_local": rule}
@@ -214,6 +247,77 @@ def _derive_end(rec, start_dt, opts):
         d = datetime.timedelta(minutes=rule["duration_minutes"])
         return start_dt + d, rule.get("basis") or _duration_basis(d)
     return start_dt + opts.default_duration, _duration_basis(opts.default_duration)
+
+
+SUMMARY_PREFIX = {"postponed": "Postponed: ", "cancelled": "Cancelled: ", "canceled": "Cancelled: ",
+                  "unlisted": "Unconfirmed: ", "moved": "Moved: "}
+
+
+def _header_lines(opts, zones):
+    """The calendar header and its VTIMEZONE blocks. `zones` maps a zone name to the set of years it is used in."""
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:" + opts.prodid, "CALSCALE:GREGORIAN"]
+    if opts.method:
+        lines.append("METHOD:" + opts.method)
+    if opts.calendar_name:
+        lines.append("X-WR-CALNAME:" + esc(opts.calendar_name))
+    if opts.calendar_description:
+        lines.append("X-WR-CALDESC:" + esc(opts.calendar_description))
+    if len(zones) == 1:
+        lines.append("X-WR-TIMEZONE:" + next(iter(zones)))
+    if opts.refresh_interval:
+        lines.append("REFRESH-INTERVAL;VALUE=DURATION:" + opts.refresh_interval)
+        lines.append("X-PUBLISHED-TTL:" + opts.refresh_interval)
+    for tz in sorted(zones):
+        lines += vtimezone(tz, zones[tz])
+    return lines
+
+
+def _encode(lines):
+    return "".join(p + "\r\n" for ln in lines for p in fold(ln)).encode("utf-8")
+
+
+def _plural(n, word):
+    return "%d %s%s" % (n, word, "" if n == 1 else "s")
+
+
+def _human_duration(delta):
+    """"3 hours", "1 hour 30 minutes" or "45 minutes" for a whole number of minutes."""
+    minutes = int(delta.total_seconds() // 60)
+    h, m = divmod(minutes, 60)
+    if h and m:
+        return "%s %s" % (_plural(h, "hour"), _plural(m, "minute"))
+    return _plural(h, "hour") if h else _plural(m, "minute")
+
+
+def _lead_lines(rec, opts, timed, duration):
+    """The DESCRIPTION lines before the links: what the status and the time statement say, in a fixed order."""
+    out = []
+    if rec.status == "unlisted":
+        out.append("No longer listed by the source as of %s. It may have been cancelled or moved; check the "
+                   "meeting page." % rec.unlisted_since)
+    elif rec.status == "moved":
+        out.append("The source says this meeting moved to %s." % rec.moved_to)
+    if not timed:
+        out.append("Start time not published by the source. Check the official notice before attending."
+                   if rec.time_basis == "date-only" else "The source lists this as an all-day event.")
+    if rec.time_text:
+        out.append('Time as published: "%s"' % rec.time_text)
+    if timed and opts.end_basis_line and not rec.end_time:
+        out.append("End time not published by the source; shown as %s." % _human_duration(duration))
+    if rec.note:
+        out.append('Note from the source: "%s"' % rec.note)
+    return out
+
+
+def build_empty(options, timezone, year):
+    """A feed for a declared body that has no meetings: the header and the VTIMEZONE, no VEVENT. X-WR-CALDESC is the
+    configured description plus a note that nothing is listed. `year` picks the VTIMEZONE years for zones without a
+    built-in rule (use the build's data year, never the wall clock, so the bytes are repeatable)."""
+    opts = options or BuildOptions()
+    opts.validate()
+    desc = (opts.calendar_description + " " if opts.calendar_description else "") + EMPTY_FEED_NOTE
+    opts = dataclasses.replace(opts, calendar_description=desc)
+    return _encode(_header_lines(opts, {timezone: {year}}) + ["END:VCALENDAR"])
 
 
 def build_with_report(records, options=None, ledger=None):
@@ -232,21 +336,10 @@ def build_with_report(records, options=None, ledger=None):
     zones = {}
     for r in records:
         zones.setdefault(r.timezone, set()).add(int(r.date[:4]))
+        if r.end_date:
+            zones[r.timezone].add(int(r.end_date[:4]))
 
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:" + opts.prodid, "CALSCALE:GREGORIAN"]
-    if opts.method:
-        lines.append("METHOD:" + opts.method)
-    if opts.calendar_name:
-        lines.append("X-WR-CALNAME:" + esc(opts.calendar_name))
-    if opts.calendar_description:
-        lines.append("X-WR-CALDESC:" + esc(opts.calendar_description))
-    if len(zones) == 1:
-        lines.append("X-WR-TIMEZONE:" + next(iter(zones)))
-    if opts.refresh_interval:
-        lines.append("REFRESH-INTERVAL;VALUE=DURATION:" + opts.refresh_interval)
-        lines.append("X-PUBLISHED-TTL:" + opts.refresh_interval)
-    for tz in sorted(zones):
-        lines += vtimezone(tz, zones[tz])
+    lines = _header_lines(opts, zones)
 
     events = cancelled = 0
     bumped = []
@@ -256,15 +349,30 @@ def build_with_report(records, options=None, ledger=None):
         stamp = rec.retrieved_at
         body, mtype = rec.body, rec.meeting_type
         status, loc = rec.status, rec.location
-        start_dt = datetime.datetime.strptime(rec.date + " " + rec.start_time, "%Y-%m-%d %H:%M")
-        end_dt, end_basis = _derive_end(rec, start_dt, opts)
+        timed = rec.time_basis == "timed"
+        if timed:
+            start_dt = datetime.datetime.strptime(rec.date + " " + rec.start_time, "%Y-%m-%d %H:%M")
+            end_dt, end_basis = _derive_end(rec, start_dt, opts)
+        else:
+            # RFC 5545: a DATE DTEND is exclusive, so the day after the last day of the meeting.
+            last = datetime.datetime.strptime(rec.end_date or rec.date, "%Y-%m-%d")
+            end_basis = "date-span"
 
-        links = [(label, (rec.links or {}).get(key)) for key, label in LINK_LABELS]
         info = rec.link_info or {}
+        links = [(key, label, (rec.links or {}).get(key)) for key, label in LINK_LABELS]
+        notice = (rec.links or {}).get(NOTICE_KEY)
         suffix = {key: (label_suffix(info.get(key), key) if key in opts.size_label_kinds else "")
                   for key, _ in LINK_LABELS}
-        desc_lines = ["%s%s: %s" % (label, suffix[key], u)
-                      for (key, _), (label, u) in zip(LINK_LABELS, links) if u]
+        suffix[NOTICE_KEY] = ""
+        link_lines = []
+        if notice:
+            links.append((NOTICE_KEY, "Cancellation notice" if status in ("cancelled", "canceled") else "Notice",
+                          notice))
+        for key, label, u in links:
+            if u:
+                where = " (web page)" if (info.get(key) or {}).get("opens") == "page" else ""
+                link_lines.append("%s%s%s: %s" % (label, suffix[key], where, u))
+        desc_lines = _lead_lines(rec, opts, timed, None if not timed else (end_dt - start_dt)) + link_lines
         ra = rec.remote_access
         if ra:
             if ra.get("join_url"):
@@ -273,32 +381,46 @@ def build_with_report(records, options=None, ledger=None):
                 desc_lines.append("Dial-in: " + ra["dial_in"])
         desc = "\n".join(desc_lines)
 
-        critical = {"body": body, "date": rec.date, "start_time": rec.start_time, "timezone": tzid,
-                    "status": status, "location": loc, "meeting_type": mtype,
-                    "end_time": end_dt.strftime("%H:%M"), "end_basis": end_basis}
+        if timed:
+            critical = {"body": body, "date": rec.date, "start_time": rec.start_time, "timezone": tzid,
+                        "status": status, "location": loc, "meeting_type": mtype,
+                        "end_time": end_dt.strftime("%H:%M"), "end_basis": end_basis}
+        else:   # no start or end keys: there is no time to change
+            critical = {"body": body, "date": rec.date, "time_basis": rec.time_basis, "timezone": tzid,
+                        "status": status, "location": loc, "meeting_type": mtype}
+        # Fields added after 0.2 enter the hash only when set, so a record without them hashes as before.
+        if rec.end_date:
+            critical["end_date"] = rec.end_date
+        if rec.moved_to:
+            critical["moved_to"] = rec.moved_to
         if ra is not None:
             critical["remote_access"] = ra
-        docs = {"links": [u for _, u in links],
+        docs = {"links": [u for _, _, u in links[:len(LINK_LABELS)]],
                 "documents": sorted(([d["kind"], d["url"], d["publish_date"]] for d in rec.documents),
                                     key=lambda t: [(v is not None, v or "") for v in t])}
         shown = [[key, suffix[key]] for key, _ in LINK_LABELS if suffix[key] and (rec.links or {}).get(key)]
         if shown:
             docs["size_labels"] = shown   # only when a size is shown, so records without one hash as before
+        for name, value in (("time_text", rec.time_text), ("note", rec.note), ("notice", notice)):
+            if value:
+                docs[name] = value
         led, was_bumped = ledger.update(uid, sha(critical), sha(docs), stamp)
         if was_bumped:
             bumped.append(uid)
 
-        if STATUS_EMIT[status][0] == "CANCELLED":
+        if status in ("cancelled", "canceled"):
             mtype = _CANCELLED_PREFIX_RE.sub("", mtype, count=1) or mtype   # idempotent: never "Cancelled: Cancelled:"
         summary = mtype if mtype.lower().startswith(body.lower()) else "%s %s" % (body, mtype)
-        if status == "postponed":
-            summary = "Postponed: " + summary
-        elif STATUS_EMIT[status][0] == "CANCELLED":
-            summary = "Cancelled: " + summary
-        ev = ["BEGIN:VEVENT", "UID:" + uid, "DTSTAMP:" + ics_utc(stamp),
-              "DTSTART;TZID=%s:%s" % (tzid, start_dt.strftime("%Y%m%dT%H%M%S")),
-              "DTEND;TZID=%s:%s" % (tzid, end_dt.strftime("%Y%m%dT%H%M%S")),
-              "SUMMARY:" + esc(summary)]
+        if status in SUMMARY_PREFIX:
+            summary = SUMMARY_PREFIX[status] + summary
+        dtstamp = led["last_modified"] if opts.dtstamp_basis == "last_modified" else stamp
+        if timed:
+            when = ["DTSTART;TZID=%s:%s" % (tzid, start_dt.strftime("%Y%m%dT%H%M%S")),
+                    "DTEND;TZID=%s:%s" % (tzid, end_dt.strftime("%Y%m%dT%H%M%S"))]
+        else:
+            when = ["DTSTART;VALUE=DATE:" + rec.date.replace("-", ""),
+                    "DTEND;VALUE=DATE:" + (last + datetime.timedelta(days=1)).strftime("%Y%m%d")]
+        ev = ["BEGIN:VEVENT", "UID:" + uid, "DTSTAMP:" + ics_utc(dtstamp)] + when + ["SUMMARY:" + esc(summary)]
         if desc:
             ev.append("DESCRIPTION:" + esc(desc))
         if loc:
@@ -309,6 +431,7 @@ def build_with_report(records, options=None, ledger=None):
         amb = []
         ical_status, basis, lifecycle = STATUS_EMIT[status]
         ev.append("STATUS:" + ical_status)
+        basis = basis or rec.status_basis
         if basis:
             ev.append("%s-STATUS-BASIS:%s" % (X, basis))
         if lifecycle:
@@ -319,8 +442,10 @@ def build_with_report(records, options=None, ledger=None):
             amb.append("no-portal-meeting-page-url")
         if not loc:
             amb.append("no-location")
-        ev += ["SEQUENCE:%d" % led["sequence"], "LAST-MODIFIED:" + ics_utc(led["last_modified"]),
-               X + "-DTEND-BASIS:" + esc(end_basis)]
+        ev += ["SEQUENCE:%d" % led["sequence"], "LAST-MODIFIED:" + ics_utc(led["last_modified"])]
+        if not timed:
+            ev.append("%s-TIME-BASIS:%s" % (X, rec.time_basis))
+        ev.append(X + "-DTEND-BASIS:" + esc(end_basis))
         for a in amb:
             ev.append(X + "-AMBIGUITY:" + esc(a))
         ev.append("END:VEVENT")
@@ -328,8 +453,7 @@ def build_with_report(records, options=None, ledger=None):
         events += 1
     lines.append("END:VCALENDAR")
 
-    out = "".join(p + "\r\n" for ln in lines for p in fold(ln))
-    return out.encode("utf-8"), {"events": events, "cancelled": cancelled, "bumped": bumped, "ledger": ledger}
+    return _encode(lines), {"events": events, "cancelled": cancelled, "bumped": bumped, "ledger": ledger}
 
 
 def build(records, options=None, ledger=None):
