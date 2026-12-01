@@ -219,6 +219,7 @@ describe('privacy', () => {
     expect(text).toMatch(/^\s*\[observability\.logs\]/m);
     expect(text).toMatch(/^\s*invocation_logs\s*=\s*false/m);
     expect(text).not.toMatch(/^\s*invocation_logs\s*=\s*true/m);
+    expect(text).not.toMatch(/\[observability\.logs\][^\[]*redact_query_string/);
   });
 
   it('writes one log line per request and it never holds IP, cookie, authorization or query canaries', async () => {
