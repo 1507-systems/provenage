@@ -52,8 +52,8 @@ Subscribe with `webcal://` in place of `https://`. Example (not yet live):
 
 A static page at https://1507-systems.github.io/provenage/ (source in `site/`) lets you tick the meetings you want
 and gives you one subscribable address for all of them (`/mix/v1/...`). It is an early preview: the only real
-meetings so far are an unofficial sample for Longmont, Colorado, and places in the fictional state XX are synthetic
-test data for trying the builder. The address rules, what they promise and what they do not are in
+meetings so far are unofficial samples for Longmont, Louisville and Lafayette, CO, and places in the fictional state XX
+are synthetic test data for trying the builder. The address rules, what they promise and what they do not are in
 [docs/CALENDAR.md](docs/CALENDAR.md#combined-addresses-mixv1).
 
 The host is a shared public API host operated by the maintainer. Cloudflare
