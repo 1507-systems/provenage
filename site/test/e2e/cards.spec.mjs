@@ -49,7 +49,7 @@ const seedAck = (page) =>
   page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
-    localStorage.setItem('provenage.ack', '3');
+    localStorage.setItem('provenage.ack', '4');
   });
 const card = (page) => page.locator('#card');
 const SEL_TEXT = 'alpha-town.city-council.planning-commission_beta-county.board-of-commissioners';
@@ -77,7 +77,7 @@ test.describe('first visit', () => {
     await go(page);
     await page.getByRole('button', { name: 'Acknowledge' }).click();
     await expect(card(page)).toBeHidden();
-    expect((await store(page)).ack).toBe('3');
+    expect((await store(page)).ack).toBe('4');
     await page.reload();
     await expect(page.locator('#picker')).toBeVisible();
     await expect(card(page)).toBeHidden();
@@ -95,6 +95,9 @@ test.describe('first visit', () => {
     await page.reload();
     await expect(card(page)).toBeVisible(); // the wording changed materially in version 3
     await setStore(page, ACK, '3');
+    await page.reload();
+    await expect(card(page)).toBeVisible(); // the wording changed materially in version 4
+    await setStore(page, ACK, '4');
     await page.reload();
     await expect(card(page)).toBeHidden();
     await setStore(page, ACK, '99');
@@ -462,7 +465,7 @@ test.describe('saved choices', () => {
 
   test('"Forget my choices" clears both keys and stops saving until reload', async ({ page }) => {
     await go(page, '#v1=alpha-town.city-council');
-    expect(await store(page)).toEqual({ ack: '3', sel: 'alpha-town.city-council' });
+    expect(await store(page)).toEqual({ ack: '4', sel: 'alpha-town.city-council' });
     await page.locator('footer').getByRole('button', { name: 'Privacy' }).click();
     await page.getByRole('button', { name: 'Forget my choices on this device' }).click();
     await expect(page.locator('#forget-msg')).toContainText('no longer remembers');

@@ -95,7 +95,7 @@ test('the first-visit summary is brief and carries the key notices and privacy s
   const s = card.slice(card.indexOf('data-section="first-summary"'), card.indexOf('data-section="disclaimer"'));
   const words = [...s.matchAll(/<p>([^<]+)<\/p>/g)].map((m) => m[1]).join(' ').split(/\s+/).length;
   assert.ok(words <= 130, `summary has ${words} words`);
-  for (const phrase of ['not affiliated', 'checking the official notice', 'best effort basis', 'early preview', 'Longmont, Louisville and Lafayette, CO', 'XX', 'Your preferences', 'Where data is stored and handled', 'No accounts, no tracking and no cookies', 'Saved in this browser', 'short-lived logs']) {
+  for (const phrase of ['not affiliated', 'checking the official notice', 'best effort basis', 'early preview', 'Longmont, Louisville and Lafayette, CO', 'XX', 'Your preferences', 'Where data is stored and handled', 'No accounts, no tracking and no cookies', 'Saved in this browser', 'up to three months']) {
     assert.ok(s.includes(phrase) || s.toLowerCase().includes(phrase.toLowerCase()), `summary lacks: ${phrase}`);
   }
 });
@@ -114,7 +114,7 @@ test('the Privacy card is split into the two named sections, each under a real h
   const heads = [...priv.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1]);
   assert.deepEqual(heads, ['Your preferences', 'Where data is stored and handled']);
   assert.ok(priv.indexOf('id="forget"') > priv.indexOf('Your preferences') && priv.indexOf('id="forget"') < priv.indexOf('Where data is stored and handled'), 'Forget button is in the preferences section');
-  assert.match(app, /const NOTICE_VERSION = 3;/);
+  assert.match(app, /const NOTICE_VERSION = 4;/);
 });
 
 test('hide test data: native labelled checkbox beside the Choose meetings heading, hidden until the index has test places', () => {
@@ -122,4 +122,13 @@ test('hide test data: native labelled checkbox beside the Choose meetings headin
   assert.match(html, /id="hidden-sel"[^>]*role="status"[^>]*hidden/);
   assert.match(css, /\.picker-head \{[^}]*display: flex[^}]*justify-content: space-between/);
   assert.match(app, /j\.dev && hideActive\(\)/);
+});
+
+test('privacy log paragraph makes no untested claim about Cloudflare logs, and both copies match', () => {
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const paras = html.match(/<p>Requests to api\.1507\.systems are recorded[^]*?<\/p>/g) || [];
+  assert.equal(paras.length, 2);
+  assert.equal(paras[0], paras[1]);
+  assert.ok(!/In our tests/i.test(paras[0]));
+  assert.ok(paras[0].includes('we make no promise about it'));
 });
