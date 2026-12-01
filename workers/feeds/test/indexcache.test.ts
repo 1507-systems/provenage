@@ -194,9 +194,11 @@ describe('privacy', () => {
     }
   });
 
-  it('wrangler.toml keeps observability disabled', () => {
+  it('wrangler.toml turns Workers Logs on, at full sampling, with query strings redacted', () => {
     const files = (import.meta as any).glob('../wrangler.toml', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
     const text = Object.values(files)[0];
-    expect(text).toMatch(/\[observability\]\s*\n(?:#[^\n]*\n)*\s*enabled\s*=\s*false/);
+    expect(text).toMatch(/\[observability\]\s*\n(?:#[^\n]*\n)*\s*enabled\s*=\s*true/);
+    expect(text).toMatch(/head_sampling_rate\s*=\s*1\b/);
+    expect(text).toMatch(/redact_query_string\s*=\s*true/);
   });
 });

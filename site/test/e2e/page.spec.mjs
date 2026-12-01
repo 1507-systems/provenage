@@ -20,7 +20,7 @@ async function serveIndex(page, doc = fixture, status = 200) {
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
     try {
-      if (localStorage.getItem('provenage.ack') === null) localStorage.setItem('provenage.ack', '3');
+      if (localStorage.getItem('provenage.ack') === null) localStorage.setItem('provenage.ack', '4');
     } catch {
       /* storage blocked */
     }
@@ -530,6 +530,8 @@ test('hide test data [both engines]: default ticked, unticking shows all, not st
   await expect(box).toBeChecked();
   await expect(page.locator('details.group:visible')).toHaveCount(2);
   await expect(betaBoxes(page)).toBeHidden();
+  await expect(page.locator('#count')).toHaveText('');
+  await page.fill('#filter', 'cafe');
   await expect(page.locator('#count')).toHaveText(/^Showing \d+ of \d+ calendars\.$/);
   await page.fill('#filter', 'beta');
   await expect(page.locator('#count')).toHaveText(/^Showing 0 of \d+ calendars\.$/);
