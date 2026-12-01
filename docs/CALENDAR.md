@@ -248,8 +248,7 @@ Requests to the hosted instance at api.1507.systems are recorded for troubleshoo
 to three months. The shared router in front of the Worker stores one record per request in Cloudflare Analytics Engine
 (method, path, status, timing, datacentre, country, calendar app name and whether a rate limit was hit); the path is the
 calendar address, so it contains the selection. It stores no IP address and no query string. The Worker also has
-Cloudflare Workers Logs on: each event holds the request URL and path (query string redacted), kept 7 days on the paid
-plan. Cloudflare does not publish the full field list of these events, so we make no promise about what else they hold. No account ties an address to a person, and a self-hosted copy avoids these records. What remains
+Cloudflare Workers Logs on, kept up to 7 days on the paid plan. Each event holds the calendar address (URL and path, no query string), one line from the Worker (method, route class, status, timing and the calendar app's name cut to 200 characters) and Cloudflare's own ids and timestamps. We checked real stored events since version 7be797d3: they hold no IP address. Server logs written during 2026-12-01 02:18 to 02:36 UTC (version 8d97c93a, about 18 minutes; 2026-11-30 evening US time) did hold IP addresses and expire by 2026-12-08. The IP address is used only in memory, to count requests for one minute. No account ties an address to a person, and a self-hosted copy avoids these records. What remains
 outside its control: Cloudflare, which runs the service, and GitHub Pages, which hosts the builder page, handle
 ordinary request data (IP address, requested path) and may keep some of it; the per-IP abuse limit counts requests by
 IP address only, never by calendar address; and a subscriber's calendar service keeps the address it was given. GitHub

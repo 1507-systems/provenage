@@ -20,7 +20,7 @@ async function serveIndex(page, doc = fixture, status = 200) {
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
     try {
-      if (localStorage.getItem('provenage.ack') === null) localStorage.setItem('provenage.ack', '4');
+      if (localStorage.getItem('provenage.ack') === null) localStorage.setItem('provenage.ack', '5');
     } catch {
       /* storage blocked */
     }

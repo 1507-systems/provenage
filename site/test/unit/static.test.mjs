@@ -114,7 +114,7 @@ test('the Privacy card is split into the two named sections, each under a real h
   const heads = [...priv.matchAll(/<h3>([^<]+)<\/h3>/g)].map((m) => m[1]);
   assert.deepEqual(heads, ['Your preferences', 'Where data is stored and handled']);
   assert.ok(priv.indexOf('id="forget"') > priv.indexOf('Your preferences') && priv.indexOf('id="forget"') < priv.indexOf('Where data is stored and handled'), 'Forget button is in the preferences section');
-  assert.match(app, /const NOTICE_VERSION = 4;/);
+  assert.match(app, /const NOTICE_VERSION = 5;/);
 });
 
 test('hide test data: native labelled checkbox beside the Choose meetings heading, hidden until the index has test places', () => {
@@ -124,11 +124,12 @@ test('hide test data: native labelled checkbox beside the Choose meetings headin
   assert.match(app, /j\.dev && hideActive\(\)/);
 });
 
-test('privacy log paragraph makes no untested claim about Cloudflare logs, and both copies match', () => {
+test('privacy log paragraph states what both logs hold, and both copies match', () => {
   const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
   const paras = html.match(/<p>Requests to api\.1507\.systems are recorded[^]*?<\/p>/g) || [];
   assert.equal(paras.length, 2);
   assert.equal(paras[0], paras[1]);
   assert.ok(!/In our tests/i.test(paras[0]));
-  assert.ok(paras[0].includes('we make no promise about it'));
+  assert.ok(!paras[0].includes('no promise'));
+  assert.ok(paras[0].includes('Neither place keeps your IP address. Our server&rsquo;s log did for about 20 minutes on 1 December 2026 (UTC)'));
 });
