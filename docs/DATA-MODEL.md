@@ -27,8 +27,8 @@ class, source record id, source URL, retrieved_at, content hash, derivation).
 | time_basis | `timed` (default), `all-day` or `date-only`. Non-timed meetings are written as DATE values with an exclusive end | yes |
 | end_date | Last local day of a multi-day meeting (1 to 14 days after `date`) | yes |
 | time_text | The time as the source printed it; shown in DESCRIPTION | yes |
-| status_basis | Why the status is what it is (`source-status`, `source-title`, `source-notice`, `no-longer-listed`, `operator`) | no, not emitted as a property |
-| unlisted_since | Day the source stopped listing the meeting; needed with `unlisted` | yes |
+| status_basis | Why the status is what it is (`source-status`, `source-title`, `source-notice`, `no-longer-listed`, `operator`) | no (emitted as <X>-STATUS-BASIS; the status itself is hashed) |
+| unlisted_since | Day the source stopped listing the meeting; needed with `unlisted` | no (shown in DESCRIPTION; not hashed, it never changes while unlisted) |
 | moved_to | Day the source says the meeting moved to; needed with `moved` | yes |
 | note | One line quoted from the source; shown in DESCRIPTION | yes |
 
