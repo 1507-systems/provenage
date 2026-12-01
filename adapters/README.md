@@ -33,7 +33,7 @@ A source must pass this before adapter code is merged:
 
 | Adapter | Platform | Status |
 | --- | --- | --- |
-| longmont-co | PrimeGov | No response after 30 days (see [docs/COVERAGE.md](../docs/COVERAGE.md)); acquisition scripts not in this repository yet |
+| longmont-co | PrimeGov | Request pending, captures on hold (see [docs/COVERAGE.md](../docs/COVERAGE.md)); acquisition scripts not in this repository yet |
 
 `packages/meeting-ics` includes `primegov_normalized`, a converter from already
 normalized PrimeGov meeting JSON to calendar records. It does not fetch anything.

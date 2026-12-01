@@ -72,7 +72,7 @@ See [docs/CALENDAR.md](docs/CALENDAR.md).
 ## Status (2026-11-30)
 
 Calendar builder and feed Worker. Unofficial proof-of-concept feeds for Longmont, Louisville and Lafayette, CO are published; no other source is.
-Longmont is the only source asked for permission so far (requested 2026-10-28; acknowledged 2026-10-29, no decision since; reminder sent 2026-11-30). The sources examined so far,
+Longmont is the only source asked for permission so far (requested 2026-10-28; acknowledged 2026-10-29; reminder sent 2026-11-30; the city replied that a decision is expected within days, and further captures are on hold until then). The sources examined so far,
 their published automated-access rules and where each stands are in
 [docs/COVERAGE.md](docs/COVERAGE.md). The Longmont acquisition scripts are not in
 this repository.
