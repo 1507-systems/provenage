@@ -1,6 +1,6 @@
 /**
  * Per-isolate LRU of parsed source feeds, keyed by the index's sha256 (content-addressed, so a hit is always
- * the right bytes). Bytes are verified against that sha256 before they are inserted. No Cache API, no logging.
+ * the right bytes). Bytes are verified against that sha256 before they are inserted. No Cache API, no console output.
  */
 
 import { parseSource, SourceShapeError, type ParsedSource } from './merge';
