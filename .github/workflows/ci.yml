@@ -83,7 +83,7 @@ jobs:
           MIX_OUT_DIR: ${{ runner.temp }}/mix-out
           PYTHONPATH: ${{ github.workspace }}/packages/meeting-ics
         run: |
-          npx vitest run test/mix.test.ts
+          npx vitest run test/mix.test.ts test/mix-allday.test.ts
           n=0
           for f in "$MIX_OUT_DIR"/*.ics; do
             python -m meeting_ics check-feed "$f"

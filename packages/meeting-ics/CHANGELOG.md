@@ -2,6 +2,19 @@
 
 ## 0.2.1 - unreleased
 
+### Added (all-day events, new statuses, empty feeds; input schema version 2)
+
+- Input `schema_version` 2 is accepted next to 1. Version 1 files build exactly as before: a new field enters the
+  change hash only when set, so UIDs and SEQUENCE of existing events do not change.
+- All-day and date-only meetings (`time_basis`), multi-day meetings (`end_date`), written as `VALUE=DATE` with the
+  RFC 5545 exclusive end. New record fields `time_text`, `status_basis`, `unlisted_since`, `moved_to`, `note`.
+- New statuses `unlisted` and `moved`. New link kind `notice`; `link_info.<kind>.opens`. Signed and storage-host URLs
+  are refused in `links`.
+- Build options `dtstamp_basis` and `end_basis_line` (both default to the old behaviour).
+- Declared bodies (`timezone`, `bodies` in a jurisdiction entry): a body with no meetings gets a valid empty feed
+  and an index entry with `declared: true`. `check-feed --allow-empty`. New `to-json` command.
+- The `/mix/v1/` Worker needed no change: it copies events as byte ranges. New tests and fixtures cover it.
+
 ### Added (index contract for the feed builder)
 
 - `calendar/index.json` (still `provenage-calendar-index/1`) gains three additive top-level keys: `jurisdictions`

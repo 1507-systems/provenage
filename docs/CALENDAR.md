@@ -13,7 +13,8 @@
   clients do not render those states from STATUS alone. A status derived from the title rather than observed
   carries `<x_prefix>-STATUS-BASIS:derived-from-title-not-observed`. See docs/DATA-MODEL.md for the full table.
 - The builder validates every input record before building and refuses an empty input rather than
-  publishing an empty feed. An unknown status is an error, not a silent omission of STATUS.
+  publishing an empty feed. The one exception is a body declared in the set config: it gets a valid feed with no
+  events (see "Empty feeds" below). An unknown status is an error, not a silent omission of STATUS.
 - The first link in DESCRIPTION is labelled `Meeting page:` (the record's `links.portal`, which is the city's page for
   that meeting, not necessarily a portal). The `URL` property carries the same link.
 - Join details (`remote_access`) appear in DESCRIPTION after the links, as `Join online: <url>` and
@@ -24,6 +25,12 @@
   `link_info` record field (CSV columns `packet_size_bytes`, `packet_media_type`). Which kinds show it is the
   `size_label_kinds` build option, default packets only. The label wording is not hashed, so the `Packet` to `Packet download` rename alone bumps nothing; newly showing a size, or a
   change to the shown size, bumps SEQUENCE once; records without a size are unchanged. Format rules: packages/meeting-ics/README.md.
+- All-day and date-only meetings are written as `DTSTART;VALUE=DATE:YYYYMMDD` with `DTEND;VALUE=DATE` set to the day
+  after the last day (RFC 5545: the end is exclusive). A two-day meeting from 18 March has `DTEND;VALUE=DATE:20260320`.
+  Their end basis is `date-span`. A multi-day timed meeting keeps its times and ends on `end_date`.
+- Two more statuses: `unlisted` (the source stopped listing it; TENTATIVE, `Unconfirmed: ` prefix) and `moved` (the
+  source says it moved; CANCELLED, `Moved: ` prefix). A cancellation or change notice link is labelled
+  `Cancellation notice:` or `Notice:` in DESCRIPTION.
 - SEQUENCE is bumped on a calendar-critical change or a change to the document set
   (see the ledger below).
 - Each feed carries a VTIMEZONE for its jurisdiction.
@@ -35,6 +42,12 @@
   meeting type with the body name unless it already starts with it, for example
   `City Council Regular Session`.
 - No ATTENDEE, RSVP or ORGANIZER, ever. See Boundary.
+
+### Empty feeds
+
+A body declared in the set config (`timezone` and `bodies` under the jurisdiction) that has no meetings now still gets
+a feed: the header, the VTIMEZONE and no VEVENT. Its index entry has `events: 0` and `declared: true`. Check it with
+`check-feed --allow-empty`. In a `/mix/v1/` address it is accepted like any feed and adds no events.
 
 ## URL scheme
 
@@ -70,6 +83,7 @@ text in both, so subscribe to one or the other, not both.
 - `feeds` is sorted by `key`. `kind` is `body` or `combined`. `body` is the body slug (`all` for combined) and
   `body_name` the display name (null for combined). `title` is the feed's `X-WR-CALNAME`.
 - `href` is relative to the index URL; `key` is the storage key. `sha256` and `size` describe the exact feed bytes.
+- `declared` (only present, and `true`, for a declared body with no meetings) marks an empty feed that is expected.
 - `events` and `cancelled` count VEVENTs in that feed. `totals` sums the combined feeds only, so each meeting is
   counted once; `totals.feeds` counts every feed.
 - `generated_at` is the latest `retrieved_at` among the records, never the wall clock.
@@ -287,7 +301,9 @@ The basis used is always declared in an X- property on the event,
 its own prefix, for example `X-PROVENAGE`). Values name the basis: `source-observed`
 for a published end, `rule-end-HHMM-local` or a configured label for a
 per-type rule, and `default-duration-3h-assumed` (or the configured duration) for
-the default. A consumer never mistakes an estimate for a published end time.
+the default. A consumer never mistakes an estimate for a published end time. An all-day or date-only event has no end time at
+all; its basis is `date-span`. With the build option `end_basis_line`, a timed event that has no published end also
+says so in DESCRIPTION.
 
 ## SEQUENCE ledger
 

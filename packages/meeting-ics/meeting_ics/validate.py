@@ -11,12 +11,25 @@ import difflib
 import functools
 import json
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from .ical import _FIXED, _US_RULE
-from .model import LINK_INFO_KEYS, LINK_KEYS, REMOTE_KEYS, STATUS_ALIASES, STATUS_CANONICAL, STATUS_EMIT, MeetingRecord
+from .model import (
+    INPUT_LINK_KEYS,
+    LINK_INFO_KEYS,
+    OPENS_VALUES,
+    REMOTE_KEYS,
+    STATUS_ALIASES,
+    STATUS_BASES,
+    STATUS_CANONICAL,
+    STATUS_EMIT,
+    TIME_BASES,
+    MeetingRecord,
+)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2                   # the version the capture writes
+SCHEMA_VERSIONS = (1, 2)             # versions this builder reads; version 2 only adds optional fields
+MAX_SPAN_DAYS = 14                   # end_date is at most this many days after date
 SLUG_RE = r"^[a-z0-9]+(-[a-z0-9]+)*$"                       # max 64
 UID_NAMESPACE_RE = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"          # max 128
 RECORD_ID_RE = r"^[A-Za-z0-9][A-Za-z0-9._:+=/~-]*$"         # max 256
@@ -33,12 +46,19 @@ _SURROGATE_RE = re.compile("[\ud800-\udfff]")  # lone UTF-16 surrogates (JSON "\
 REQUIRED = ("uid_namespace", "record_id", "meeting_type", "date", "start_time", "timezone", "status",
             "retrieved_at")  # plus body_name or body
 FIELD_ORDER = ("uid_namespace", "record_id", "jurisdiction_slug", "body_slug", "body_name", "body", "meeting_type",
-               "date", "start_time", "end_time", "end_basis", "timezone", "status", "location", "remote_access",
+               "date", "end_date", "time_basis", "start_time", "end_time", "end_basis", "time_text", "timezone",
+               "status", "status_basis", "unlisted_since", "moved_to", "note", "location", "remote_access",
                "links", "link_info", "documents", "retrieved_at", "topics", "provenance")
 RECORD_FIELDS = frozenset(FIELD_ORDER)
 TOP_KEYS = ("records", "schema_version")
 MAX_LEN = {"body_name": 200, "body": 200, "meeting_type": 200, "location": 500, "dial_in": 500, "kind": 64,
-           "publish_date": 64, "topic": 500}
+           "publish_date": 64, "topic": 500, "time_text": 120, "note": 300}
+# A link whose query holds one of these keys (any case) is signed or carries a credential: it would expire or leak
+# access, so it is refused. So is a link on a raw cloud-storage host.
+SIGNED_QUERY_KEYS = frozenset((
+    "x-amz-signature", "x-amz-expires", "x-amz-credential", "signature", "expires", "sig", "se", "sp", "sv", "st",
+    "token", "awsaccesskeyid", "x-goog-signature"))
+STORAGE_HOST_SUFFIXES = (".blob.core.windows.net", ".s3.amazonaws.com", ".storage.googleapis.com")
 MEDIA_TYPE_RE = r"^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$"   # max 127, after lowercasing
 MAX_SIZE_BYTES = 10 ** 12
 ERROR_CAP = 100
@@ -152,8 +172,8 @@ class _Rec:
             return self.err(name, "%s; got %s" % (what, _show(v)))
         return v
 
-    def url(self, name, v):
-        """Optional http(s) URL."""
+    def url(self, name, v, signed=False):
+        """Optional http(s) URL. signed=True also refuses signed and storage-host links (used for `links`)."""
         if v is None:
             return None
         if not isinstance(v, str):
@@ -175,6 +195,15 @@ class _Rec:
             return self.err(name, "URL must not contain a backslash: %s" % _show(v))
         if "@" in parts.netloc:
             return self.err(name, "URL must not contain a user name or password (@): %s" % _show(v))
+        if signed:
+            host = (parts.hostname or "").lower()
+            if host.endswith(STORAGE_HOST_SUFFIXES):
+                return self.err(name, "must not be a link on a raw storage host (%s); use the page that links to "
+                                      "the file" % host)
+            bad = sorted({k.lower() for k, _ in parse_qsl(parts.query, keep_blank_values=True)} & SIGNED_QUERY_KEYS)
+            if bad:
+                return self.err(name, "must not be a signed link (query key %s): it expires or carries access; use "
+                                      "the stable public page" % ", ".join(bad))
         try:
             if not parts.hostname:
                 return self.err(name, "URL has no host: %s" % _show(v))
@@ -208,19 +237,29 @@ class _Rec:
         return self.pattern("record_id", v, RECORD_ID_RE, 256, "may contain only letters, digits and . _ : + = / ~ - "
                             "and must start with a letter or digit (max 256)")
 
-    def date(self, v):
+    def date(self, v, name="date"):
         if not isinstance(v, str):
-            return self.err("date", "must be a string, got %s" % _jtype(v))
+            return self.err(name, "must be a string, got %s" % _jtype(v))
         if v.strip() == "":
-            return self.err("date", "must not be blank")
+            return self.err(name, "must not be blank")
         if not re.fullmatch(DATE_RE, v):
-            return self.err("date", "must be a local date YYYY-MM-DD, got %s" % _show(v))
+            return self.err(name, "must be a local date YYYY-MM-DD, got %s" % _show(v))
         try:
             datetime.date(int(v[:4]), int(v[5:7]), int(v[8:]))
         except ValueError:
-            return self.err("date", "is not a real calendar date: %s" % _show(v))
+            return self.err(name, "is not a real calendar date: %s" % _show(v))
         if not 1970 <= int(v[:4]) <= 2100:
-            return self.err("date", "year must be between 1970 and 2100, got %s" % v[:4])
+            return self.err(name, "year must be between 1970 and 2100, got %s" % v[:4])
+        return v
+
+    def choice(self, name, v, allowed, required=False):
+        """One of a fixed list of lowercase words."""
+        if not isinstance(v, str):
+            return self.err(name, "must be a string, got %s" % _jtype(v))
+        if v.strip() == "":
+            return self.err(name, "must not be blank") if required else None
+        if v not in allowed:
+            return self.err(name, "must be one of: %s; got %s" % (", ".join(allowed), _show(v)))
         return v
 
     def time(self, name, v, required):
@@ -268,9 +307,9 @@ class _Rec:
             return self.err("retrieved_at", "is not a real date/time: %s" % _show(v))
         return v
 
-    def end(self, start, v):
+    def end(self, start, v, multi_day=False):
         end = self.time("end_time", v, False)
-        if end is None or start is None:
+        if end is None or start is None or multi_day:   # with end_date the end is on a later day
             return end
         s = datetime.datetime.strptime(start, "%H:%M")
         e = datetime.datetime.strptime(end, "%H:%M")
@@ -305,10 +344,10 @@ class _Rec:
         v = self.obj("links", v)
         out = {}
         for k in sorted(v or {}, key=str):
-            if k not in LINK_KEYS:
-                self.err("links.%s" % k, "unknown link; allowed: %s" % ", ".join(LINK_KEYS))
+            if k not in INPUT_LINK_KEYS:
+                self.err("links.%s" % k, "unknown link; allowed: %s" % ", ".join(INPUT_LINK_KEYS))
             else:
-                out[k] = self.url("links.%s" % k, v[k])
+                out[k] = self.url("links.%s" % k, v[k], signed=True)
         return out
 
     def link_info(self, v, links):
@@ -318,8 +357,8 @@ class _Rec:
         out = {}
         for k in sorted(v or {}, key=str):
             base = "link_info.%s" % k
-            if k not in LINK_KEYS:
-                self.err(base, "unknown link; allowed: %s" % ", ".join(LINK_KEYS))
+            if k not in INPUT_LINK_KEYS:
+                self.err(base, "unknown link; allowed: %s" % ", ".join(INPUT_LINK_KEYS))
                 continue
             item = self.obj(base, v[k])
             if item is None:
@@ -347,8 +386,14 @@ class _Rec:
                                  % _show(mt))
                     else:
                         got["media_type"] = low
+            op = item.get("opens")
+            if op is not None:
+                opens = self.choice(base + ".opens", op, OPENS_VALUES)
+                if opens is not None:
+                    got["opens"] = opens
             if got and not (links or {}).get(k) and not _has_error(self.errs, self.path("links." + k)):
-                self.err("links." + k, "must be set: link_info.%s gives it a size or type (CSV: %s_url)" % (k, k))
+                self.err("links." + k, "must be set: link_info.%s gives it a size, type or opens value (CSV: %s_url)"
+                         % (k, k))
             elif got:
                 out[k] = got
         return out
@@ -438,10 +483,35 @@ def _check_record(d, index, errs):
     out["meeting_type"] = None if v is None else r.text("meeting_type", v, MAX_LEN["meeting_type"], True)
     v = get("date")
     out["date"] = None if v is None else r.date(v)
-    v = get("start_time")
-    out["start_time"] = None if v is None else r.time("start_time", v, True)
+    v = get("time_basis", False)
+    basis_ok = True
+    out["time_basis"] = "timed"
+    if v is not None:
+        tb = r.choice("time_basis", v, TIME_BASES)
+        if tb is None and not (isinstance(v, str) and v.strip() == ""):
+            basis_ok = False       # invalid: do not pile start_time errors on top
+        elif tb is not None:
+            out["time_basis"] = tb
+    timed = out["time_basis"] == "timed"
+    out["end_date"] = _end_date(r, d, out["date"], timed, errs)
+    v = get("start_time", timed and basis_ok)
+    if timed:
+        out["start_time"] = None if v is None else r.time("start_time", v, True)
+    else:
+        out["start_time"] = None
+        if v is not None:
+            r.err("start_time", "must be left out when time_basis is %s (the source gives no start time)"
+                  % out["time_basis"])
     v = get("end_time", False)
-    out["end_time"] = None if v is None else r.end(out["start_time"], v)
+    if timed:
+        out["end_time"] = None if v is None else r.end(out["start_time"], v, out["end_date"] is not None)
+        if out["end_date"] is not None and v is None and not _has_error(errs, r.path("end_date")):
+            r.err("end_time", "required when end_date is set on a timed record (end_date alone cannot say when "
+                              "the meeting ends)")
+    else:
+        out["end_time"] = None
+        if v is not None:
+            r.err("end_time", "must be left out when time_basis is %s" % out["time_basis"])
     v = get("end_basis", False)
     out["end_basis"] = None
     if v is not None:
@@ -450,10 +520,15 @@ def _check_record(d, index, errs):
             r.err("end_basis", "set only together with end_time")
         elif basis is not None:
             out["end_basis"] = basis
+    v = get("time_text", False)
+    out["time_text"] = None if v is None else r.text("time_text", v, MAX_LEN["time_text"], False)
     v = get("timezone")
     out["timezone"] = None if v is None else r.timezone(v)
     v = get("status")
     out["status"] = None if v is None else r.status(v)
+    _status_fields(r, d, out, get)
+    v = get("note", False)
+    out["note"] = None if v is None else r.text("note", v, MAX_LEN["note"], False)
     v = get("location", False)
     out["location"] = None if v is None else r.text("location", v, MAX_LEN["location"], False, True)
     out["remote_access"] = r.remote_access(d.get("remote_access"))
@@ -472,12 +547,48 @@ def _check_record(d, index, errs):
     for k in sorted((k for k in d if k not in RECORD_FIELDS), key=str):
         k = str(k)
         low = k[:-4] if k.endswith("_url") else k
-        if low in LINK_KEYS:
+        if low in INPUT_LINK_KEYS:
             r.err(k, "unknown field (links go in links.%s)" % low)
         else:
             near = difflib.get_close_matches(k, sorted(RECORD_FIELDS), n=1, cutoff=0.75)
             r.err(k, "unknown field%s" % (" (did you mean %r?)" % near[0] if near else ""))
     return out
+
+
+def _end_date(r, d, date, timed, errs):
+    """The validated end_date, or None (absent, or an error was reported)."""
+    v = d.get("end_date")
+    if v is None or (isinstance(v, str) and v.strip() == ""):
+        return None
+    got = r.date(v, "end_date")
+    if got is None or date is None:
+        return got if date is None else None
+    days = (datetime.date.fromisoformat(got) - datetime.date.fromisoformat(date)).days
+    if not 1 <= days <= MAX_SPAN_DAYS:
+        return r.err("end_date", "must be 1 to %d days after date %s (the last day of the meeting); got %s"
+                     % (MAX_SPAN_DAYS, date, got))
+    return got
+
+
+def _status_fields(r, d, out, get):
+    """status_basis, unlisted_since and moved_to, which depend on the status."""
+    status = out.get("status")
+    v = get("status_basis", False)
+    out["status_basis"] = None
+    if v is not None:
+        sb = r.choice("status_basis", v, STATUS_BASES)
+        if sb is not None and status == "scheduled_not_cancelled":
+            r.err("status_basis", "cannot be combined with status scheduled_not_cancelled (that status already "
+                                  "declares how it was derived)")
+        elif sb is not None:
+            out["status_basis"] = sb
+    for key, wanted in (("unlisted_since", "unlisted"), ("moved_to", "moved")):
+        v = get(key, False)
+        out[key] = None if v is None else r.date(v, key)
+        if v is not None and status is not None and status != wanted:
+            r.err(key, "is only for status %s (this record's status is %s)" % (wanted, status))
+        elif v is None and status == wanted:
+            r.err(key, "required when status is %s" % wanted)
 
 
 def _has_error(errs, path):
@@ -531,8 +642,23 @@ def validate_records(items):
     return out
 
 
+def records_to_data(records):
+    """Records as JSON-ready dicts (the input contract's field names, FIELD_ORDER, values that carry nothing left
+    out). Feeding the result back through parse_input gives equal records."""
+    out = []
+    for r in records:
+        d = dataclasses.asdict(r)
+        d["body_name"] = d.pop("body")
+        if d.get("time_basis") == "timed":
+            d.pop("time_basis")
+        d["link_info"] = {k: v for k, v in (d.get("link_info") or {}).items() if v}
+        d["links"] = {k: v for k, v in (d.get("links") or {}).items() if v}
+        out.append({k: d[k] for k in FIELD_ORDER if d.get(k) not in (None, "", {}, [])})
+    return out
+
+
 def parse_input(data):
-    """Top-level shape (an array, or {"records": [...], "schema_version": 1}), then validate_records."""
+    """Top-level shape (an array, or {"records": [...], "schema_version": 1 or 2}), then validate_records."""
     if isinstance(data, list):
         return validate_records(data)
     if not isinstance(data, dict):
@@ -542,9 +668,9 @@ def parse_input(data):
             for k in sorted(data, key=str) if k not in TOP_KEYS]
     if "schema_version" in data:
         sv = data["schema_version"]
-        if isinstance(sv, bool) or sv != SCHEMA_VERSION or not isinstance(sv, int):
-            errs.append(RecordError("<input>.schema_version", "unsupported schema_version %s; this builder reads %d"
-                                    % (_json_text(sv), SCHEMA_VERSION)))
+        if isinstance(sv, bool) or not isinstance(sv, int) or sv not in SCHEMA_VERSIONS:
+            errs.append(RecordError("<input>.schema_version", "unsupported schema_version %s; this builder reads %s"
+                                    % (_json_text(sv), " and ".join(str(n) for n in SCHEMA_VERSIONS))))
     if "records" not in data:
         errs.append(RecordError("<input>.records", "required field is missing"))
     elif not isinstance(data["records"], list):
