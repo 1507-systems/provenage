@@ -19,7 +19,7 @@ const $ = (id) => document.getElementById(id);
 const ACK_KEY = 'provenage.ack'; // the notice version that was acknowledged
 const SEL_KEY = 'provenage.sel'; // the current selection, in the same canonical form as the #v1= fragment
 /** Raise when the disclaimer or privacy text changes materially, so the first-visit card shows again. */
-const NOTICE_VERSION = 4;
+const NOTICE_VERSION = 5;
 const MAX_STORED_CHARS = 4096;
 /** After "Forget my choices", nothing is saved again until the page is reloaded. */
 let forgotten = false;
