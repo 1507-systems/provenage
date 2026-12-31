@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.2.1 - unreleased
+## 0.3.0 - 2026-12-30
+
+The changes below were collected under 0.2.1 while it was unreleased; 0.2.1 was never published, so they ship as 0.3.0
+(new input schema version, new statuses and index keys make this a minor release).
+
 
 ### Added (all-day events, new statuses, empty feeds; input schema version 2)
 
